@@ -77,8 +77,10 @@ explicitly tells you to in chat. Tell delegated builders the same thing in their
 ## 4. 5-Stage Workflow
 
 ### Stage 1 - `research` (read-only)
-1. Search `memory_vault/troubleshooting/*.md` for notes matching the request. Read only the
-   Symptom and Fix of relevant hits.
+1. Search the user's troubleshooting vault (`memory_vault/troubleshooting/*.md`) for notes
+   matching the request. If you do not know where the vault is, ask the user, and remind them
+   to add it to `.gitignore` if it lives inside the project. Read only the `Title` and `Fix`
+   of relevant hits.
 2. Read existing `.ai_workspace/` files and ADR titles within the budgets in
    `references/hub-and-memory.md`. Skip anything absent.
 3. Inspect the codebase. Prefer explicit file lists over open-ended exploration.
@@ -88,8 +90,9 @@ explicitly tells you to in chat. Tell delegated builders the same thing in their
 ### Stage 2 - `plan` (read-only)
 1. Produce a "why"-first plan: summary, why, alternatives with pros and cons, verifiable
    acceptance criteria, and an ADR draft. Schemas: `references/output-schemas.md`.
-2. **Plan Gate** (`default`, `request_review`): present the plan. The user may approve, revise
-   (loop back to planning with their feedback), or cancel.
+2. **Plan Gate** (`default`, `request_review`, plus `auto`/`turbo` whenever acceptance criteria
+   are empty): present the plan. The user may approve, revise (loop back to planning with their
+   feedback), or cancel.
 3. On approval, including implicit approval in `auto` and `turbo`:
    - write `acceptance_criteria.md` and `adr/NNNN-<slug>.md`, and update `board.md`;
    - record a pre-build snapshot with read-only commands: `git rev-parse HEAD` and
@@ -98,8 +101,9 @@ explicitly tells you to in chat. Tell delegated builders the same thing in their
 
 ### Stage 3 - `build` (scoped write)
 - Implement strictly against Handoff #2 and touch only the files listed as owned in `board.md`.
-- On a permission denial: pause and ask the user. If approved, re-run with the narrowest
-  extra permission that unblocks the step (`references/cli-adapters.md` lists what is verified).
+- On a permission denial: pause and ask the user. Re-run only after explicit approval,
+  widening permissions as narrowly as the target CLI supports (`references/cli-adapters.md`
+  documents the verified behavior and limits).
 - On a same-CLI retry, reuse that CLI's `session_id` (`claude --resume <id>`) so it does not
   rebuild its context from scratch. Support for this exists in the adapters; any cache savings
   are an expected benefit, not something this skill measures.
@@ -113,13 +117,15 @@ explicitly tells you to in chat. Tell delegated builders the same thing in their
 - Output `{"passed": true|false, "issues": [...]}`. Anything not exactly `true` counts as failed.
 - On failure, send the issues back to build as a new handoff, up to the loop limit (default 3).
 - At the limit, open the **Review Limit Gate** and offer: `rollback`, `retry`, `accept`,
-  `cancel`. `rollback` is destructive: list the files that would be reverted, and run it only
-  after explicit confirmation.
+  `cancel`. `rollback` is destructive, and a git rollback does not delete newly created
+  untracked files. List both the files that would be reverted and the new untracked files that
+  would remain, and run it only after explicit confirmation.
 
 ### Stage 5 - `finalize`
 1. Update `board.md`, `status.md`, and `context_summary.md`.
 2. If a real pitfall was solved, optionally record a 4-section troubleshooting note
-   (Symptom, Root Cause, Fix, Prevention) in `memory_vault/troubleshooting/`.
+   (Symptom, Root Cause, Fix, Prevention) in the troubleshooting vault
+   (`memory_vault/troubleshooting/`), titled so Stage 1 can find it by `Title`.
 3. Report a short summary: what changed, review verdict, anything unresolved. Ask what the
    user wants next (for example, whether to commit).
 

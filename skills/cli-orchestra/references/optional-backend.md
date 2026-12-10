@@ -6,6 +6,14 @@ deterministic code instead of by an agent following instructions.
 
 Repository: <https://github.com/mungn0603-code/cli-orchestra>
 
+## Quick start
+
+```text
+git clone https://github.com/mungn0603-code/cli-orchestra && cd cli-orchestra && pip install -e .
+python -m backend.app          # prints a local URL with a one-time token (open its /docs page)
+# demo: start a run with the built-in "demo" preset (fake: true); FakeRunner calls no real CLI
+```
+
 ## What the Python backend adds
 
 - **LangGraph pipeline** with SQLite checkpointing, so a paused run (a gate waiting for the

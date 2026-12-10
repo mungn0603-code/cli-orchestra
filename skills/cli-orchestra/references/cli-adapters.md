@@ -2,7 +2,7 @@
 
 Sources for everything marked **verified**: the reference runners
 (`claude_runner.py`, `agy_runner.py`, `base.py`) and `nodes.py` in the cli-orchestra
-repository. "Verified" means the flag appears in that code, not that it is guaranteed on
+repository (<https://github.com/mungn0603-code/cli-orchestra>). "Verified" means the flag appears in that code, not that it is guaranteed on
 every CLI version. Run `<cli> --help` locally before relying on any flag.
 
 ## 1. Standard Pluggable Adapter Contract (Bring Your Own CLI)
@@ -48,7 +48,7 @@ Argument list built by `ClaudeCliRunner.build_args`:
 | `--disallowedTools <rules>`           | Comma-joined deny rules. Turbo builds use the git-write block list below |
 | `--resume <session_id>`               | Continue an earlier session                                             |
 | `--model <name>`                      | Model override                                                          |
-| `--json-schema <schema>`              | Constrain the final answer; the Stage 4 `review` stage passes it        |
+| `--json-schema <schema>`              | Constrain the final answer; the reference backend's `review` stage passes it |
 
 Turbo git-write block list (`TURBO_DISALLOWED_TOOLS` in `nodes.py`):
 
@@ -65,14 +65,24 @@ best-effort. It blocks those specific commands, not every way to change history.
 8191-character command-line limit. A variadic `--mcp-config` can also swallow a trailing
 positional prompt.
 
-**Permission-approved retries.** After the user approves a denied action, the Stage 4 backend
-re-runs the build and forwards the approved `tool_name` values through
-`--allowedTools <tools>`, so a tool such as `Bash` is not denied again and the run does not
-loop. This is narrower than widening the whole run's permission mode. Check
-`claude --help` on your version before relying on the flag when orchestrating by hand.
+**Permission-approved retries.** After the user approves a denied action, the reference
+backend (v0.1.0) re-runs the build and does **both** of these:
+- widens the `claude` build mode to `--permission-mode acceptEdits`; and
+- forwards the approved `tool_name` values through `--allowedTools <tools>`.
+
+Approval is per tool, not per command: approving `Bash` allows `Bash` as a whole tool, not just
+the one command that was denied. `acceptEdits` alone did not stop the repeated `Bash` denials
+in live runs; adding `--allowedTools` is what ended the loop. This no-loop behavior is
+verified for `claude` only, not for `agy` as a builder. Check `claude --help` on your version
+before relying on either flag when orchestrating by hand.
+
+`TURBO_DISALLOWED_TOOLS` is applied only in `turbo` mode in the reference backend. In `default`
+mode, after you approve `Bash`, nothing in the backend blocks `git commit` or `git push`, so
+the conductor must still enforce the no-git-commit/push rule itself (in the handoff and by
+reviewing what the builder ran).
 
 **Notes.**
-- The Stage 4 backend reuses `session_id` (`--resume`) on same-CLI `plan` and `build` retries,
+- The reference backend reuses `session_id` (`--resume`) on same-CLI `plan` and `build` retries,
   and passes `--json-schema` on the `review` stage. Plan output is still requested in the
   prompt and read by extracting the last JSON object from the reply.
 - `--model` is supported by the runner and set per stage.
@@ -106,7 +116,7 @@ answer. For `agy` review and research prompts:
 - pass `--json-schema` so an empty answer fails validation instead of passing silently;
 - treat an empty `response` as a failed stage and retry or report it. Never read it as "passed".
 
-The Stage 4 backend applies these guards: `AgyCliRunner` parses `denied_actions` into
+The reference backend (v0.1.0) applies these guards: `AgyCliRunner` parses `denied_actions` into
 `permission_denials`, and the `review` node passes `--json-schema` and explicitly forbids shell
 commands in the read-only review prompt. When you orchestrate by hand, apply the same guards
 yourself.
@@ -163,7 +173,7 @@ Fallback checklist:
 - [ ] Choose the replacement CLI. The reference backend only knows the `claude` <-> `agy`
       pair; with other CLIs you pick the replacement yourself.
 - [ ] **Clear the failed CLI's `--model` and `session_id`.** Model names and session IDs are
-      CLI-specific. (The Stage 4 `fallback_gate` clears both `role_models[stage]` and
+      CLI-specific. (The reference backend's `fallback_gate` clears both `role_models[stage]` and
       `stage_sessions[stage]`; when you orchestrate by hand, do the same.)
 - [ ] Re-run the stage from its handoff. The working tree is kept; the conversation is not.
 - [ ] Count the switch. At most **2** per task, then stop and report.

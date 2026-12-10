@@ -21,9 +21,10 @@ Status of each piece:
   same names and layout as the optional Python backend, so the two stay interchangeable.
 - `board.md` is a convention of this skill. The optional backend does not read or write it.
 - `memory_vault/troubleshooting/` is where reusable notes live. Put the vault where the user
-  prefers (a shared folder outside any one project is typical). Ask if unsure.
-- Add `.ai_workspace/` to `.gitignore` if the user does not want it committed. Do not commit it
-  yourself.
+  prefers (a shared folder outside any one project is typical). Ask if unsure. Notes are
+  matched by `Title` and surfaced by `Fix`, as in the reference backend.
+- Add both `.ai_workspace/` and `memory_vault/` (if the vault is kept inside the project) to
+  `.gitignore` if the user does not want them committed. Do not commit them yourself.
 
 ## Single-Writer Rule and Dispatcher Pattern
 
@@ -89,7 +90,7 @@ written for exactly one role.
 
 ## Token and Memory Budget Caps
 
-All six caps match the Stage 4 reference backend: the 1,500-character handoff cap in
+All six caps match the reference backend (v0.1.0): the 1,500-character handoff cap in
 `context_compactor.py`, and the 300 / 800 / 500 / 8 existing-memory caps plus the top-5
 troubleshooting search in `nodes.py`. Apply the same budgets when you orchestrate by hand.
 
