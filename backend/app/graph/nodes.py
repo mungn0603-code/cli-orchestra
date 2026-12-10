@@ -46,6 +46,8 @@ AUTO_PLAN_MODES = frozenset({"auto", "turbo"})
 
 # Turbo builds run claude in auto permission mode; history-changing git commands stay blocked.
 # `git -C <dir>` is blocked too because it would slip past the prefix rules above.
+READ_ONLY_TOOLS = ["Read", "Glob", "Grep"]
+
 TURBO_DISALLOWED_TOOLS = [
     "Bash(git commit:*)",
     "Bash(git push:*)",
@@ -185,6 +187,7 @@ class OrchestraNodes:
             cwd=Path(state["project_dir"]),
             permission_mode=permission_mode,
             model=(state.get("role_models") or {}).get(stage) or None,
+            tools=list(READ_ONLY_TOOLS) if permission_mode == PermissionMode.PLAN else None,
             disallowed_tools=disallowed_tools,
         )
         return await runner.run(f"{STAGE_TAG.format(stage)}\n{body}", options, on_event)

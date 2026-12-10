@@ -116,7 +116,7 @@ flowchart TD
 | `error` | 실패 종료(`raw.error_kind`에 `timeout`·`rate_limit` 등) | 호출당 1회, `result`와 배타 |
 
 - 최종 `RunResult`는 stream의 마지막 `result` 이벤트에서 만들고, 그런 이벤트가 없으면 stdout 전체에서 마지막 JSON 객체를 찾는 기존 방식으로 대체한다.
-- `claude`는 `--output-format stream-json --verbose`가 필요하다. `agy`의 stream-json 중간 이벤트 스키마는 아직 실측하지 않았으므로 관대한 매핑으로 두고, `pytest -m live` 결과로 필드명을 고정한다.
+- `claude`는 `--output-format stream-json --verbose`가 필요하다. 세션 껍데기 토큰 낭비를 막기 위해 MCP 설정이 없을 때는 `--safe-mode`(OAuth 구독 로그인과 모델 추론은 유지하면서 글로벌 플러그인·훅·스킬·외부 MCP 제거), MCP 설정이 있을 때는 `--strict-mcp-config --disable-slash-commands`를 붙인다. 읽기 전용 단계(`research`·`plan`·`review`)는 `--tools Read,Glob,Grep`으로 불필요한 내장 도구 스키마도 제거한다. `agy`의 stream-json 중간 이벤트 스키마는 실측 결과로 매핑을 고정했다.
 - `agy --print-timeout`은 바깥 타임아웃의 90%로 설정해서, `agy`가 강제 종료되기 전에 스스로 구조화된 오류를 낼 수 있게 한다.
 
 ### 역할별 1차 기본 추천 배정 및 모델 분리 (프리셋으로 변경 가능)

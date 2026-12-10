@@ -98,6 +98,22 @@ def test_claude_build_args_prompt_not_in_argv_and_strict_mcp(tmp_path: Path) -> 
     assert "--verbose" in argv
     assert argv[argv.index("--mcp-config") + 1] == str(mcp_file)
     assert "--strict-mcp-config" in argv
+    assert "--disable-slash-commands" in argv
+    assert "--safe-mode" not in argv
+
+
+def test_claude_build_args_minimal_context_and_tools(tmp_path: Path) -> None:
+    runner = ClaudeCliRunner(executable="claude")
+    argv = runner.build_args(
+        "x",
+        RunOptions(cwd=tmp_path, permission_mode=PermissionMode.PLAN, tools=["Read", "Glob"]),
+    )
+    assert "--safe-mode" in argv
+    assert argv[argv.index("--tools") + 1] == "Read,Glob"
+
+    full_argv = runner.build_args("x", RunOptions(cwd=tmp_path, minimal_context=False))
+    assert "--safe-mode" not in full_argv
+    assert "--tools" not in full_argv
 
 
 def test_claude_build_args_turbo_disallowed_tools(tmp_path: Path) -> None:

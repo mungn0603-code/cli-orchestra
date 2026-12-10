@@ -48,11 +48,24 @@ class ClaudeCliRunner(CliRunner):
             ]
         )
         if options.mcp_config_path is not None:
-            argv.extend(["--mcp-config", str(options.mcp_config_path), "--strict-mcp-config"])
+            argv.extend(
+                [
+                    "--mcp-config",
+                    str(options.mcp_config_path),
+                    "--strict-mcp-config",
+                    "--disable-slash-commands",
+                ]
+            )
+        elif options.minimal_context:
+            # Strip global plugins, hooks, skills and third-party MCP servers while keeping
+            # claude.ai OAuth auth, model selection and built-in tools intact.
+            argv.append("--safe-mode")
         if options.json_schema:
             argv.extend(["--json-schema", options.json_schema])
         if options.model:
             argv.extend(["--model", options.model])
+        if options.tools is not None:
+            argv.extend(["--tools", ",".join(options.tools)])
         if options.disallowed_tools:
             argv.extend(["--disallowedTools", ",".join(options.disallowed_tools)])
         if options.session_id:

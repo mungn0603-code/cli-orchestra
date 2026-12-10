@@ -68,7 +68,9 @@ class RunOptions(BaseModel):
     mcp_config_path: Path | None = None
     json_schema: str | None = None
     model: str | None = None
+    tools: list[str] | None = None  # claude --tools allowlist (drops unused schemas)
     disallowed_tools: list[str] | None = None  # claude --disallowedTools rules
+    minimal_context: bool = True  # skip global plugins/hooks/MCPs when no MCP config is set
     timeout_seconds: float = 300.0
     session_id: str | None = None
 
