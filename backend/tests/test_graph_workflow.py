@@ -266,6 +266,70 @@ async def test_permission_denial_gate_reruns_build_once_approved(
     assert out["status"] == "completed"
     assert out["build_permission_mode"] == "accept_edits"
     assert runners["claude"].calls == ["plan", "build", "build"]
+    first_build, retried_build = runners["claude"].history["build"]
+    assert first_build.allowed_tools is None
+    assert retried_build.allowed_tools == ["Bash"]
+    assert retried_build.permission_mode == PermissionMode.ACCEPT_EDITS
+
+
+async def test_review_prompt_forbids_shell_commands(
+    tmp_path: Path, store: MemoryStore, project: Path
+) -> None:
+    runners = _runners()
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        await graph.ainvoke(_start(project, "rp"), _cfg("rp"))
+        await graph.ainvoke(Command(resume="approve"), _cfg("rp"))
+
+    prompt = runners["agy"].prompts["review"]
+    assert "읽기 전용 모드" in prompt
+    assert "셸 명령(pytest 등)을 실행하거나 파일을 수정하지 마라" in prompt
+
+
+async def test_review_blocked_action_reports_clear_issue(
+    tmp_path: Path, store: MemoryStore, project: Path
+) -> None:
+    denial = {"tool": "run_command", "command": "pytest"}
+    blocked = FakeResponse(text="", permission_denials=[denial])
+    runners = _runners(agy={"review": blocked})
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        await graph.ainvoke(_start(project, "rb", max_review_loops=1), _cfg("rb"))
+        out = await graph.ainvoke(Command(resume="approve"), _cfg("rb"))
+        card = _card(out)
+
+    assert card["type"] == "review_limit"
+    assert card["issues"] == ["읽기 전용 검토 중 허용되지 않은 명령 실행이 차단되었습니다."]
+
+
+async def test_review_empty_text_without_denials_keeps_parse_error(
+    tmp_path: Path, store: MemoryStore, project: Path
+) -> None:
+    runners = _runners(agy={"review": FakeResponse(text="산문만 있음")})
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        await graph.ainvoke(_start(project, "re", max_review_loops=1), _cfg("re"))
+        out = await graph.ainvoke(Command(resume="approve"), _cfg("re"))
+
+    assert _card(out)["issues"] == ["검토 결과 JSON을 해석하지 못했습니다."]
+
+
+async def test_review_requests_structured_json_via_schema(
+    tmp_path: Path, store: MemoryStore, project: Path
+) -> None:
+    runners = _runners()
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        await graph.ainvoke(_start(project, "js"), _cfg("js"))
+        out = await graph.ainvoke(Command(resume="approve"), _cfg("js"))
+
+    assert out["status"] == "completed"
+    schema = json.loads(runners["agy"].options["review"].json_schema or "")
+    assert schema["required"] == ["passed", "issues"]
+    assert set(schema["properties"]) == {"passed", "issues"}
+    # Only review is schema-constrained; other stages keep free-form output.
+    assert runners["agy"].options["research"].json_schema is None
+    assert runners["claude"].options["plan"].json_schema is None
 
 
 @pytest.mark.parametrize(

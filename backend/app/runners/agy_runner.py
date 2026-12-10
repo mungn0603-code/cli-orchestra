@@ -137,12 +137,17 @@ class AgyCliRunner(CliRunner):
                 exit_code=exit_code if exit_code != 0 else 1,
             )
 
+        # A read-only run that tried a blocked action still exits SUCCESS with an empty response.
+        denials_raw = data.get("denied_actions") or []
+        denials = [item for item in denials_raw if isinstance(item, dict)]
+
         return RunResult(
             runner=self.name,
             text=response_text.strip(),
             session_id=data.get("conversation_id"),
             duration_ms=duration_ms,
             usage=usage,
+            permission_denials=denials,
             error_kind=error_kind,
             error_message=error_message,
             exit_code=exit_code,

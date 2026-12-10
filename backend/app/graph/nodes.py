@@ -77,6 +77,19 @@ _PLAN_JSON = (
     '"rejected_alternatives": "..."}}'
 )
 _REVIEW_JSON = '{"passed": true | false, "issues": ["미달 기준과 이유", "..."]}'
+_REVIEW_BLOCKED_ISSUE = "읽기 전용 검토 중 허용되지 않은 명령 실행이 차단되었습니다."
+# Passed as --json-schema: agy in plan mode otherwise answers in prose without the JSON object.
+_REVIEW_SCHEMA = json.dumps(
+    {
+        "type": "object",
+        "properties": {
+            "passed": {"type": "boolean"},
+            "issues": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["passed", "issues"],
+    },
+    separators=(",", ":"),
+)
 
 _STATUS_LABEL = {
     "completed": "완료 (검토 합격)",
@@ -185,6 +198,8 @@ class OrchestraNodes:
         permission_mode: PermissionMode = PermissionMode.PLAN,
         disallowed_tools: list[str] | None = None,
         session_id: str | None = None,
+        allowed_tools: list[str] | None = None,
+        json_schema: str | None = None,
     ) -> RunResult:
         writer = _stream_writer()
 
@@ -203,6 +218,8 @@ class OrchestraNodes:
             session_id=session_id,
             tools=list(READ_ONLY_TOOLS) if permission_mode == PermissionMode.PLAN else None,
             disallowed_tools=disallowed_tools,
+            allowed_tools=allowed_tools,
+            json_schema=json_schema,
         )
         return await runner.run(f"{STAGE_TAG.format(stage)}\n{body}", options, on_event)
 
@@ -410,7 +427,24 @@ class OrchestraNodes:
                         ),
                     }
                 )
-        result = await self._run(state, "build", "\n\n".join(parts), mode, disallowed)
+        # Tools the user approved at permission_gate: unique names, in approval order.
+        allowed = list(
+            dict.fromkeys(
+                name
+                for item in state.get("approved_permissions") or []
+                if isinstance(item, dict)
+                and isinstance(name := item.get("tool_name"), str)
+                and name
+            )
+        )
+        result = await self._run(
+            state,
+            "build",
+            "\n\n".join(parts),
+            mode,
+            disallowed,
+            allowed_tools=allowed or None,
+        )
         head_after = await current_head(state["project_dir"])
         if not result.ok:
             return {
@@ -437,19 +471,25 @@ class OrchestraNodes:
         body = "\n\n".join(
             [
                 "역할: 검토자 (읽기 전용).\n"
+                "읽기 전용 모드이므로 셸 명령(pytest 등)을 실행하거나 파일을 수정하지 마라. "
+                "소스·테스트 파일을 읽고 구현자가 보고한 테스트 결과만으로 "
                 "승인된 합격 기준을 하나씩 대조해 통과 여부를 판정하라.",
                 handoff,
                 f"마지막 줄에 다음 형식의 JSON 객체 하나만 출력하라:\n{_REVIEW_JSON}",
             ]
         )
-        result = await self._run(state, "review", body)
+        result = await self._run(state, "review", body, json_schema=_REVIEW_SCHEMA)
         if not result.ok:
             return self._failure(state, "review", result)
         parsed = extract_last_json_object(result.text) or {}
         passed = parsed.get("passed") is True
         issues = [str(i) for i in parsed.get("issues") or []]
         if not passed and not issues:
-            issues = ["검토 결과 JSON을 해석하지 못했습니다."]
+            issues = [
+                _REVIEW_BLOCKED_ISSUE
+                if not parsed and result.permission_denials
+                else "검토 결과 JSON을 해석하지 못했습니다."
+            ]
         update: dict[str, Any] = {
             "review_result": {"passed": passed, "issues": issues},
             "review_loops": state.get("review_loops", 0) + (0 if passed else 1),
