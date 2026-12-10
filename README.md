@@ -16,15 +16,21 @@ Start in 30 seconds by dropping a zero-dependency **Agent Skill** into Claude Co
 
 ## Why `cli-orchestra`?
 
-Most multi-agent frameworks expect pay-as-you-go API keys, which means paying twice if you already subscribe to Claude or Google AI Pro. Doing it by hand across browser tabs or terminal windows works, until you spend half your time re-explaining context and burning your 5-hour quota.
+Most orchestration frameworks assume **pay-as-you-go API keys** (paying twice when you already subscribe to Claude, Google AI Pro, or ChatGPT). Even existing CLI-based orchestration skills usually stop at **task routing and quota fallback** — splitting prompts across terminals, then forgetting everything once a run ends.
 
-| Doing it by hand | With `cli-orchestra` |
-| :--- | :--- |
-| Copy-paste answers back and forth between AI sessions | One Conductor coordinates every role through `.ai_workspace/` |
-| Re-explain the goal and constraints every time you switch tools | Compact 4-part handoff (≤ 1,500 chars) carries only what matters |
-| The same AI writes code and rubber-stamps its own work | Cross-model review checks every approved acceptance criterion 1:1 |
-| Hitting a 5-hour quota limit derails your session | Saves state on disk and offers a clean handoff to another CLI |
-| Decisions get buried in chat history | Decisions (`adr/`), criteria, and past pitfalls stay as readable Markdown |
+`cli-orchestra` includes subscription routing and quota fallback as a baseline, then combines **three mechanisms that make code quality compound over time**:
+
+1. **"Why"-First Pre-Research & Plan Gate:** Never codes blind. Before editing a single file, it checks past troubleshooting notes and your codebase, then shows a structured trade-off table ("why", alternatives, verifiable acceptance criteria) for approval.
+2. **Cross-Model Review & Troubleshooting Memory Loop:** A **different model family** checks the diff 1:1 against approved criteria (so a builder never rubber-stamps its own code). Real pitfalls are saved as structured notes and automatically surfaced at the start of future tasks.
+3. **4-Tier Autonomy with Non-Negotiable Guardrails:** Dial human control from step-by-step approval (`request_review`) to zero-pause execution (`auto` / `turbo`), while keeping hard guardrails active in every tier (no silent permission widening, no unauthorized `git commit`/`push`/`merge`).
+
+| Dimension | Pay-per-token Orchestrators | Typical CLI Routing Skills | **`cli-orchestra`** |
+| :--- | :--- | :--- | :--- |
+| **Cost & Setup** | Extra API billing + runtime setup | Subscription CLIs + routing scripts | **Zero extra API cost · zero dependencies** (pure Markdown skill) |
+| **Before Coding** | Jumps straight to generation | Splits and dispatches tasks | **"Why"-first research + trade-off card + Plan Gate** |
+| **Review & Learning** | Same model grades its own work; context resets | Quota fallback only; repeats past mistakes | **Cross-family review + troubleshooting notes fed into future runs** |
+| **Human Control** | All-manual or unchecked autonomy | Fixed execution flow | **4 autonomy tiers** (`request_review` → `turbo`) + hard git/permission safety |
+| **Context Hygiene** | Raw transcripts burn token budgets | Manual/verbose handoffs | **1 Conductor hub (`.ai_workspace/`) + 4-part handoff (≤ 1,500 chars)** |
 
 ---
 
@@ -40,6 +46,7 @@ flowchart LR
     B --> V["4. Review<br/>(read-only, other model)"]
     V -- "Issues found" --> B
     V -- "Passed" --> F["5. Finalize<br/>Update notes & summary"]
+    F -. "Pitfall notes feed next run" .-> R
 ```
 
 ### 4 Pluggable Role Slots
