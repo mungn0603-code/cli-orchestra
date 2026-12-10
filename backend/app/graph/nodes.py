@@ -43,6 +43,16 @@ FALLBACK_KINDS = frozenset(
 )
 ALTERNATIVE_CLI = {"claude": "agy", "agy": "claude"}
 AUTO_PLAN_MODES = frozenset({"auto", "turbo"})
+# Only these stages loop on the same CLI (plan revisions, review-fix / permission retries).
+SESSION_STAGES = frozenset({"plan", "build"})
+
+# Token budget for pre-existing project memory injected into prompts: (label, key, max chars).
+_MEMORY_FIELDS = (
+    ("상태", "status", 300),
+    ("맥락 요약", "context_summary", 800),
+    ("합격 기준", "acceptance_criteria", 500),
+)
+MAX_MEMORY_ADRS = 8
 
 # Turbo builds run claude in auto permission mode; history-changing git commands stay blocked.
 # `git -C <dir>` is blocked too because it would slip past the prefix rules above.
@@ -67,6 +77,19 @@ _PLAN_JSON = (
     '"rejected_alternatives": "..."}}'
 )
 _REVIEW_JSON = '{"passed": true | false, "issues": ["미달 기준과 이유", "..."]}'
+_REVIEW_BLOCKED_ISSUE = "읽기 전용 검토 중 허용되지 않은 명령 실행이 차단되었습니다."
+# Passed as --json-schema: agy in plan mode otherwise answers in prose without the JSON object.
+_REVIEW_SCHEMA = json.dumps(
+    {
+        "type": "object",
+        "properties": {
+            "passed": {"type": "boolean"},
+            "issues": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["passed", "issues"],
+    },
+    separators=(",", ":"),
+)
 
 _STATUS_LABEL = {
     "completed": "완료 (검토 합격)",
@@ -174,6 +197,9 @@ class OrchestraNodes:
         body: str,
         permission_mode: PermissionMode = PermissionMode.PLAN,
         disallowed_tools: list[str] | None = None,
+        session_id: str | None = None,
+        allowed_tools: list[str] | None = None,
+        json_schema: str | None = None,
     ) -> RunResult:
         writer = _stream_writer()
 
@@ -183,14 +209,47 @@ class OrchestraNodes:
                 writer({"stage": stage, **event.model_dump(mode="json")})
 
         runner = self.runner_factory(state["role_assignments"][stage])
+        if session_id is None and stage in SESSION_STAGES:
+            session_id = (state.get("stage_sessions") or {}).get(stage) or None
         options = RunOptions(
             cwd=Path(state["project_dir"]),
             permission_mode=permission_mode,
             model=(state.get("role_models") or {}).get(stage) or None,
+            session_id=session_id,
             tools=list(READ_ONLY_TOOLS) if permission_mode == PermissionMode.PLAN else None,
             disallowed_tools=disallowed_tools,
+            allowed_tools=allowed_tools,
+            json_schema=json_schema,
         )
         return await runner.run(f"{STAGE_TAG.format(stage)}\n{body}", options, on_event)
+
+    @staticmethod
+    def _session_update(
+        state: OrchestraState, stage: str, result: RunResult
+    ) -> dict[str, dict[str, str]]:
+        """Remember a successful plan/build session so the next same-stage run can resume it."""
+        if stage not in SESSION_STAGES or not result.session_id:
+            return {}
+        return {"stage_sessions": {**(state.get("stage_sessions") or {}), stage: result.session_id}}
+
+    async def _existing_memory_block(
+        self, project_dir: str, *, include_context: bool = True
+    ) -> str:
+        """Compact, size-capped view of what project memory already holds ("" when empty)."""
+        project = Path(project_dir)
+        lines: list[str] = []
+        if include_context:
+            context = await asyncio.to_thread(self.memory_store.read_project_context, project)
+            for label, key, cap in _MEMORY_FIELDS:
+                if text := (context.get(key) or "").strip():
+                    lines.append(f"- {label}: {text[:cap]}")
+        adrs = await asyncio.to_thread(self.memory_store.list_adrs, project)
+        if adrs:
+            lines.append("- 기존 ADR:")
+            lines += [f"  - {a['file_name']}: {a['title']}" for a in adrs[-MAX_MEMORY_ADRS:]]
+        if not lines:
+            return ""
+        return "## 기존 프로젝트 메모리\n" + "\n".join(lines)
 
     @staticmethod
     def _metrics(state: OrchestraState, result: RunResult, **extra: int) -> dict[str, int]:
@@ -280,6 +339,8 @@ class OrchestraNodes:
         ]
         if prior := state.get("prior_context"):
             lines += ["이전 작업 요약·맥락:", prior]
+        if memory := await self._existing_memory_block(state["project_dir"]):
+            lines.append(memory)
         lines += [
             "과거 실수 노트 (같은 실수를 반복하지 말 것):",
             _bullets(note_lines) or "- (없음)",
@@ -305,6 +366,12 @@ class OrchestraNodes:
         ]
         if prior := state.get("prior_context"):
             parts.append(f"## 이전 작업 요약·맥락\n{prior}")
+        # With a research handoff, status/summary are not repeated: only existing ADR titles.
+        memory = await self._existing_memory_block(
+            state["project_dir"], include_context=bool(state.get("skip_research"))
+        )
+        if memory:
+            parts.append(memory)
         # skip_research: no research handoff exists yet, so pass the request itself.
         parts.append(state.get("handoff_summary") or f"요청: {state['user_request']}")
         if feedback := state.get("plan_feedback"):
@@ -323,6 +390,7 @@ class OrchestraNodes:
             "adr": {k: str(v) for k, v in (parsed.get("adr") or {}).items()},
         }
         return {
+            **self._session_update(state, "plan", result),
             "plan_doc": plan_doc,
             "plan_approved": False,
             "metrics": self._metrics(state, result),
@@ -359,7 +427,24 @@ class OrchestraNodes:
                         ),
                     }
                 )
-        result = await self._run(state, "build", "\n\n".join(parts), mode, disallowed)
+        # Tools the user approved at permission_gate: unique names, in approval order.
+        allowed = list(
+            dict.fromkeys(
+                name
+                for item in state.get("approved_permissions") or []
+                if isinstance(item, dict)
+                and isinstance(name := item.get("tool_name"), str)
+                and name
+            )
+        )
+        result = await self._run(
+            state,
+            "build",
+            "\n\n".join(parts),
+            mode,
+            disallowed,
+            allowed_tools=allowed or None,
+        )
         head_after = await current_head(state["project_dir"])
         if not result.ok:
             return {
@@ -368,6 +453,7 @@ class OrchestraNodes:
                 **self._failure(state, "build", result),
             }
         return {
+            **self._session_update(state, "build", result),
             "git_snapshot": snapshot,
             "head_after": head_after,
             "build_summary": result.text,
@@ -385,19 +471,25 @@ class OrchestraNodes:
         body = "\n\n".join(
             [
                 "역할: 검토자 (읽기 전용).\n"
+                "읽기 전용 모드이므로 셸 명령(pytest 등)을 실행하거나 파일을 수정하지 마라. "
+                "소스·테스트 파일을 읽고 구현자가 보고한 테스트 결과만으로 "
                 "승인된 합격 기준을 하나씩 대조해 통과 여부를 판정하라.",
                 handoff,
                 f"마지막 줄에 다음 형식의 JSON 객체 하나만 출력하라:\n{_REVIEW_JSON}",
             ]
         )
-        result = await self._run(state, "review", body)
+        result = await self._run(state, "review", body, json_schema=_REVIEW_SCHEMA)
         if not result.ok:
             return self._failure(state, "review", result)
         parsed = extract_last_json_object(result.text) or {}
         passed = parsed.get("passed") is True
         issues = [str(i) for i in parsed.get("issues") or []]
         if not passed and not issues:
-            issues = ["검토 결과 JSON을 해석하지 못했습니다."]
+            issues = [
+                _REVIEW_BLOCKED_ISSUE
+                if not parsed and result.permission_denials
+                else "검토 결과 JSON을 해석하지 못했습니다."
+            ]
         update: dict[str, Any] = {
             "review_result": {"passed": passed, "issues": issues},
             "review_loops": state.get("review_loops", 0) + (0 if passed else 1),
@@ -702,10 +794,17 @@ class OrchestraNodes:
         if action != "switch":
             return Command(goto="fallback_gate")
         stage = error["stage"]
+        # A model name / session id belongs to the failed CLI; never hand it to the alternative.
+        updated_models = {k: v for k, v in (state.get("role_models") or {}).items() if k != stage}
+        updated_sessions = {
+            k: v for k, v in (state.get("stage_sessions") or {}).items() if k != stage
+        }
         return Command(
             goto=stage,
             update={
                 "role_assignments": {**state["role_assignments"], stage: alternative},
+                "role_models": updated_models,
+                "stage_sessions": updated_sessions,
                 "fallback_switches": state["fallback_switches"] + 1,
                 "last_error": {},
                 "metrics": metrics,

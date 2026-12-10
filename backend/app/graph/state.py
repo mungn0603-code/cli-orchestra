@@ -31,6 +31,8 @@ class OrchestraState(TypedDict, total=False):
     max_fallback_switches: int
     role_assignments: dict[str, str]  # stage -> "claude" | "agy"
     role_models: dict[str, str]  # stage -> model name passed to the CLI (absent = CLI default)
+    # stage -> CLI session id, kept only for plan/build so same-CLI retries reuse prompt cache
+    stage_sessions: dict[str, str]
     prior_context: str  # summary of the previous run for follow-up requests ("" = none)
     skip_research: bool  # start at plan (follow-ups)
 
@@ -90,6 +92,7 @@ def initial_state(
         max_fallback_switches=max_fallback_switches,
         role_assignments={**DEFAULT_ROLE_ASSIGNMENTS, **(role_assignments or {})},
         role_models=dict(role_models or {}),
+        stage_sessions={},
         prior_context=prior_context,
         skip_research=skip_research,
         review_loops=0,
