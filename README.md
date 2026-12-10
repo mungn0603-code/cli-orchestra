@@ -44,7 +44,7 @@ flowchart LR
 
 ### 4 Pluggable Role Slots
 
-You can plug in 2, 3, or 4 CLIs — or run all four roles sequentially inside a single agent with strict read/write boundaries.
+You can plug in 2, 3, or 4 CLIs — or run all four roles sequentially inside a single agent with strict read/write boundaries. At startup (**Stage 0 Preflight**), the skill automatically detects installed CLIs (`claude`, `agy`, `codex`, `gemini`, `copilot`, `opencode`, `cursor-agent`) and proposes a benchmark-grounded 4-role roster tailored to whatever AI mix you have (see `references/role-benchmarks.md`).
 
 | Role | Access | Job | Verified Reference Pairing |
 | :--- | :--- | :--- | :--- |
@@ -104,7 +104,7 @@ When `cli-orchestra` pauses for your input or finishes a run, it does not dump a
 
 ### Option A: Agent Skill (Recommended — 30 seconds, zero dependencies)
 
-The skill is pure Markdown (6 files, `SKILL.md` 173 lines, no scripts, no database, `agentskills.io` compatible).
+The skill is pure Markdown (7 files, `SKILL.md` 208 lines, no scripts, no database, `agentskills.io` compatible).
 
 1. **Copy the skill folder** into your agent's skills directory (for example `~/.claude/skills/` or `~/.agents/skills/`):
    ```bash
@@ -186,7 +186,7 @@ We didn't rely on mocked tests alone. We ran two real-world verifications:
 | `auto` | **2** (0 + 2) | 108.7s (83.8s) | 33,330 | 37.8% | Passed · 0 commits |
 | `turbo` | **0** (0 + 0) | **75.7s** (58.8s) | 37,925 | 39.4% | Passed · 0 commits |
 
-3. **Skill dry-runs & automated suite:** Tested 2 scenarios against the Markdown skill (`3-CLI` role split with `agy` + `claude` + `codex` in 11.6s, and an HTTP 429 quota-limit switch clearing stale model/session in 7.8s), plus **80 automated tests passing**, `ruff` 0 issues, and `17.5KB` zero-dependency ZIP (`SKILL.md` 173 lines, 0 security findings).
+3. **Skill dry-runs & automated suite:** Tested 2 scenarios against the Markdown skill (`3-CLI` role split with `agy` + `claude` + `codex` in 11.6s, and an HTTP 429 quota-limit switch clearing stale model/session in 7.8s), plus **80 automated tests passing**, `ruff` 0 issues, and a `23.7KB` zero-dependency ZIP (`SKILL.md` 208 lines, 7 files, 0 security findings).
 
 *Scope note: The live benchmarks are from isolated runs of a small coding task. Full step-by-step evidence is in [02 Live E2E](docs/research/02-live-e2e-verification.md), [03 Skill Dry-Run](docs/research/03-skill-dry-run.md), and [04 4-Mode Benchmark](docs/research/04-autonomy-modes-benchmark.md).*
 
@@ -210,7 +210,7 @@ Pick where to start based on what you need:
 
 ## Honest Limits & Roadmap
 
-- **Verified CLIs:** Only `claude` and `agy` are live-tested. Other CLIs (`codex`, custom CLIs) have a pluggable adapter contract and template in `skills/cli-orchestra/references/cli-adapters.md`, but are not yet live-verified.
+- **Verified CLIs:** Only `claude` and `agy` are live end-to-end tested. `copilot` flags are locally `--help`-verified, and `codex`, `gemini`, `opencode`, and `cursor-agent` ship as official-docs playbooks (plus a Bring-Your-Own-CLI template in `skills/cli-orchestra/references/cli-adapters.md`) with a mandatory `<cli> --help` check before first invocation.
 - **Single-writer memory vs. MCP:** The pipeline writes directly through a single-writer Python `MemoryStore` for consistency. The standalone stdio MCP server (`mcp_server/`) is implemented and unit-tested as an optional add-on.
 - **No web UI (yet):** A local web dashboard is intentionally deferred (`Later`) in favor of zero-install chat-native usage.
 

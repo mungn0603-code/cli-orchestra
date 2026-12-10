@@ -1,6 +1,6 @@
 ---
 name: cli-orchestra
-description: Orchestrate multi-step software engineering tasks across subscription-based local AI CLIs (such as Claude Code, Antigravity CLI, Codex, or any non-interactive CLI) or disciplined read/write phases inside a single agent without extra API billing. Coordinates 4 pluggable role slots (researcher, planner, builder, reviewer) through a Markdown file-based blackboard hub (`.ai_workspace/`), 4-tier autonomy gates (`request_review`, `default`, `auto`, `turbo`), 4-part handoff compaction, session cache reuse, and quota-limit fallbacks. Use whenever the user asks to coordinate two or more AI CLIs, split research/planning/coding/review across different models, enforce a gated plan-before-code workflow with verifiable acceptance criteria and ADRs, maintain cross-session troubleshooting memory in Markdown, or handle subscription rate-limit handoffs cleanly. Do not use for trivial one-line edits or simple factual Q&A.
+description: Orchestrate multi-step software engineering tasks across subscription-based local AI CLIs (Claude Code, Antigravity CLI, Codex, Gemini CLI, GitHub Copilot CLI, OpenCode, Cursor Agent, or any non-interactive CLI) or disciplined read/write phases inside a single agent without extra API billing. Auto-detects installed CLIs and asks the user which tools and models to assign to 4 pluggable role slots (researcher, planner, builder, reviewer) via a Markdown blackboard hub (`.ai_workspace/`), 4-tier autonomy gates (`request_review`, `default`, `auto`, `turbo`), 4-part handoff compaction, session cache reuse, and quota-limit fallbacks. Use whenever the user asks to coordinate two or more AI CLIs, split research/planning/coding/review across models, enforce a gated plan-before-code workflow with verifiable acceptance criteria and ADRs, or handle subscription rate-limit handoffs cleanly. Do not use for trivial one-line edits or simple factual Q&A.
 license: MIT
 compatibility: Works in any Agent Skills compatible host (Claude Code, Antigravity, Codex, Cursor, etc.) with file read/write tools. Optional Dual/Multi-CLI mode uses local shell invocations of user-installed subscription CLIs.
 metadata:
@@ -28,14 +28,47 @@ dependencies. Everything below is something you do with your own file and shell 
 | `reviewer`   | read-only       | Check each acceptance criterion against real code      |
 
 **Multi-CLI Mode.** Assign any installed non-interactive CLIs to the four slots: two, three, or
-more. The verified reference pairing is `agy` for research and review, `claude` for plan and
-build. A CLI qualifies if it meets the adapter contract in `references/cli-adapters.md`.
-Confirm which CLIs exist (for example `claude --version`) before you promise them.
+more (`claude`, `agy`, `codex`, `gemini`, `copilot`, `opencode`, `cursor-agent`/`agent`, or any
+custom CLI). A CLI qualifies if it meets the adapter contract in `references/cli-adapters.md`.
+The Conductor may execute one or more slots directly in-session and delegate the other slots to
+external CLIs via shell—do not recursively shell-invoke the Conductor's own CLI unless an isolated
+fresh session is explicitly needed.
 
-**Single-Agent Role-Split Mode.** Use this when only one agent exists or shell delegation is
-unavailable. You play all four slots in sequence and enforce the same boundaries: no file edits
-during research, plan, or review, and the same artifacts at every stage. Never say a secondary
-CLI ran when you did the work yourself. State the active mode in `status.md` and to the user.
+**Single-Agent Role-Split Mode.** Use this when only one agent exists, the user chooses single-agent
+mode, or shell delegation is unavailable. You play all four slots in sequence and enforce the same
+boundaries: no file edits during research, plan, or review, and the same artifacts at every stage.
+Never say a secondary CLI ran when you did the work yourself. State the active mode and slot roster
+in `status.md` and to the user.
+
+### Stage 0 - Preflight: Detect CLIs, Confirm Roster & Autonomy Tier
+Run this before Stage 1 whenever the user has not already named both their CLI/model roster and
+autonomy tier:
+
+1. **Detect installed CLIs (read-only):** Run the discovery snippet in `references/cli-adapters.md`
+   to check which supported CLIs exist on PATH (`claude`, `agy`, `codex`, `gemini`, `copilot`,
+   `opencode`, `cursor-agent`/`agent`). Note who the current host (Conductor) is.
+2. **Build a tailored role recommendation (any AI mix):** Run the universal recommendation
+   procedure in `references/role-benchmarks.md` across whatever CLIs and models are available
+   (whether 1 multi-model CLI, 2 CLIs, 3+ CLIs, or custom/new models). Assign `builder` first
+   (top agentic coder), `reviewer` second (**different model family** from `builder`), `planner`
+   third (deepest reasoner), and `researcher` fourth (widest reliable long-context reader), while
+   spreading subscription load across installed CLIs. Never force a fixed pair when the user has
+   different CLIs.
+3. **Ask the user once (Setup Gate):** Show the detected CLIs, the 4-row recommended roster table
+   (with a 1-line benchmark rationale per slot from `references/role-benchmarks.md`), and the 4
+   autonomy tiers (`request_review`, `default`, `auto`, `turbo`) in one compact prompt. Ask which
+   CLIs/models and tier they want to use (or whether to accept the recommendation or run
+   Single-Agent Role-Split Mode).
+   - If the user replies `go` or confirms without changes, use the recommended roster and `default`
+     tier.
+   - If only 1 single-model agent is available (or shell execution is unavailable), inform the user
+     and proceed in Single-Agent Role-Split Mode (or tier-split within that CLI if multiple model
+     tiers exist).
+4. **Verify flags before invoking:** For any selected CLI outside the live-verified pair (`claude`,
+   `agy`), run `<cli> --help` once to confirm the exact non-interactive, read-only/write, and
+   output flags from `references/cli-adapters.md` on the user's installed version, then execute it
+   through the hub dispatch loop. If a CLI cannot enforce read-only mode, assign it only to
+   `builder` or replace it.
 
 ## 2. Central Blackboard Hub (`.ai_workspace/`) & Single-Writer Rule
 
@@ -52,7 +85,8 @@ hub keeps one source of truth on disk, and each CLI sees only a compact handoff.
 
 ## 3. 4-Tier Autonomy Policy & Safety Guardrails
 
-Ask the user for a tier if they have not named one. Use `default` if they do not answer.
+Ask the user for a tier during Stage 0 Preflight if they have not named one. Use `default` if they
+do not answer.
 
 | Tier             | Planned pauses                                                        |
 |------------------|-----------------------------------------------------------------------|
@@ -138,7 +172,7 @@ explicitly tells you to in chat. Tell delegated builders the same thing in their
 
 ### User-Facing Gate Rule (applies to every pause)
 Never dump raw logs or unstructured walls of text when asking the user to decide. Every gate
-(`research`, `plan`, `permission`, `review_limit`, `cli_fallback`, `final`) must state:
+(`setup`, `research`, `plan`, `permission`, `review_limit`, `cli_fallback`, `final`) must state:
 1. Why the workflow paused (1 sentence).
 2. A concise comparison table of options (pros/cons, recommended option marked) whenever
    trade-offs exist.
@@ -167,7 +201,8 @@ Never dump raw logs or unstructured walls of text when asking the user to decide
 
 | File                              | Read it when you need...                                          |
 |-----------------------------------|-------------------------------------------------------------------|
-| `references/cli-adapters.md`      | CLI flags, the adapter contract, error phrases, fallback checklist |
-| `references/hub-and-memory.md`    | Hub layout, `board.md` template, handoff template, budgets        |
-| `references/output-schemas.md`    | Plan/review JSON, user gate/report templates, ADR & pitfall templates |
-| `references/optional-backend.md`  | The optional Python backend (nothing here requires it)            |
+| `references/cli-adapters.md`      | CLI discovery, runnable flags for major CLIs, adapter contract, fallback checklist |
+| `references/role-benchmarks.md`   | Which benchmark dimensions to check when assigning models to each of the 4 roles   |
+| `references/hub-and-memory.md`    | Hub layout, `board.md` template, handoff template, budgets                         |
+| `references/output-schemas.md`    | Plan/review JSON, user gate/report templates, ADR & pitfall templates              |
+| `references/optional-backend.md`  | The optional Python backend (nothing here requires it)                             |
