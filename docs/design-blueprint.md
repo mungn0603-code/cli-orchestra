@@ -2,7 +2,7 @@
 
 ## 1. 목적과 가치
 - **문제:** 월정액 AI 사용자가 여러 세션을 오가며 직접 복사·붙여넣기로 대화를 중계하는 시간 낭비와 맥락 반복 비용을 해결합니다.
-- **원칙:** API 키 추가 결제 없이 내 PC에 설치된 공식 CLI(Claude Code · Gemini CLI)만 활용하고, AI끼리의 협업 과정은 로컬 웹 대시보드에서 쉽게 관찰·개입합니다.
+- **원칙:** API 키 추가 결제 없이 내 PC에 설치된 공식 CLI(Claude Code · Antigravity CLI `agy`)만 활용하고, AI끼리의 협업 과정은 로컬 웹 대시보드에서 쉽게 관찰·개입합니다.
 
 ## 2. 확정된 9가지 설계 결정
 
@@ -10,7 +10,7 @@
 | :---: | :--- | :--- | :--- |
 | 1 | AI 연결 방식 | 내 PC 공식 CLI 전용 (어댑터 분리) | 추가 과금 0원 달성 + 향후 다른 CLI/API 확장성 확보 |
 | 2 | 1차 대표 작업 | 소프트웨어 기획·개발 프로젝트 | 조사 → '왜' 중심 기획(합격 기준·ADR) → 구현·검토 흐름 검증에 최적 |
-| 3 | 연결 대상 CLI | Claude Code + Gemini CLI | 넓은 문맥·조사(Gemini)와 정밀 설계·구현·리뷰(Claude) 상호 보완 |
+| 3 | 연결 대상 CLI | Claude Code (`claude`) + Antigravity CLI (`agy`) | 넓은 문맥·조사(Gemini 계열 `agy`)와 정밀 설계·구현·리뷰(`claude`) 상호 보완 (자세한 전환 근거는 ADR-0002 참고) |
 | 4 | 내부 지휘 엔진 | Python 기반 LangGraph 단일 엔진 | 상태 저장·중단/재개(체크포인트) 활용 + 내부에서 3가지 협업 모드 전환 |
 | 5 | 사용자 화면 | 로컬 웹 대시보드 (웹 프론트 + Python 서버) | 실시간 흐름·쉬운 요약 카드·멈춤/승인 UI 구현에 최적 |
 | 6 | 기억·문서 공유 | 마크다운 + SQLite 검색 + 로컬 MCP 서버 | 사람도 직접 편집 가능하며, 모든 CLI가 동일한 기억·실수 노트를 공유 |
@@ -24,10 +24,10 @@
 flowchart TD
     User["사용자 (로컬 웹 대시보드)"] <-->|"실시간 상태 / 쉬운 요약 카드 / 멈춤·승인"| Server["Python 서버 (FastAPI + LangGraph)"]
     Server -->|"체크포인트 저장·복구"| StateDB["상태·로그 DB (SQLite)"]
-    Server -->|"CLI 어댑터 호출"| Claude["Claude Code CLI"]
-    Server -->|"CLI 어댑터 호출"| Gemini["Gemini CLI"]
+    Server -->|"CLI 어댑터 호출"| Claude["Claude Code CLI (claude)"]
+    Server -->|"CLI 어댑터 호출"| Agy["Antigravity CLI (agy)"]
     Claude <-->|"기억 조회 / 실수 노트 기록"| MCP["로컬 MCP 기억 서버"]
-    Gemini <-->|"기억 조회 / 실수 노트 기록"| MCP
+    Agy <-->|"기억 조회 / 실수 노트 기록"| MCP
     MCP <-->|"읽기 / 쓰기"| Docs["마크다운 폴더 (상태 · ADR · 실수노트 · 메모리)"]
     MCP <-->|"검색 인덱스"| SearchDB["검색 DB (SQLite)"]
 ```
