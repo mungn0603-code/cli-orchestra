@@ -27,6 +27,6 @@ Stage 0~3까지 Python 백엔드(LangGraph 파이프라인, FastAPI + SSE, 독�
 
 ## 결과 및 감수할 제약
 - **장점:** 설치 없이 마크다운만으로 배포되고, CLI를 바꿔 끼울 수 있으며, 모든 협업 기록이 `.ai_workspace/`의 파일로 남아 추적된다.
-- **현재 상태:** Stage 0~3 백엔드는 완료되어 있다. 현재 파이프라인은 Python `MemoryStore`로 직접 기록하며, `mcp_server/`는 독립 실행 stdio MCP 서버로 구현·단위 테스트까지 마쳤다. `SKILL.md` 패키지와 `claude` + `agy` 실제 5단계 라이브 검증은 Stage 4 작업이다.
+- **현재 상태:** Stage 0~3 백엔드와 Stage 4 작업(`skills/cli-orchestra/` 7개 파일 패키지, 0단계 CLI 자동 탐지·7종 어댑터·역할별 벤치마크 추천, `claude` + `agy` 실제 5단계 라이브 검증 및 4단계 자율 모드 벤치마크)까지 완료되어 있다. 현재 파이프라인은 Python `MemoryStore`로 직접 기록하며, `mcp_server/`는 독립 실행 stdio MCP 서버로 구현·단위 테스트까지 마쳤다.
 - **비용:** 스킬 방식은 지휘자(호스트 AI)가 지시문을 정확히 따르는지에 의존하므로, 코드로 강제하는 LangGraph 파이프라인보다 순서 보장이 약하다. 상태 확인과 개입을 위한 시각적 UI도 당분간 없다.
-- **비용:** 어댑터 규약은 `claude`·`agy` 외의 CLI에 대해서는 실측하기 전까지 검증되지 않은 상태로 남는다.
+- **비용:** 어댑터 규약은 `claude`·`agy` 외의 CLI(`copilot` 로컬 `--help` 확인, `codex`·`gemini`·`opencode`·`cursor-agent` 공식 문서 기반)에 대해서는 5단계 실전 라이브 검증 전까지 제한적으로 검증된 상태로 남는다.

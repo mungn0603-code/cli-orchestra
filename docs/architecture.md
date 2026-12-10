@@ -11,7 +11,7 @@
 
 `cli-orchestra`는 쓰임새에 따라 가볍게도, 단단하게도 쓸 수 있도록 **2계층 구조**로 설계되어 있습니다.
 
-1. **에이전트 스킬 층 (`skills/cli-orchestra/`):** 설치나 의존성 없이 마크다운 6개 파일만으로 동작합니다. 호스트 AI가 지휘자(Conductor) 역할을 맡아 `.ai_workspace/` 작업판을 관리하며 4개 역할을 나눠 수행합니다.
+1. **에이전트 스킬 층 (`skills/cli-orchestra/`):** 설치나 의존성 없이 마크다운 7개 파일만으로 동작합니다. 호스트 AI가 지휘자(Conductor) 역할을 맡아 시작 시 설치된 CLI를 자동 탐지·역할 추천(0단계)하고, `.ai_workspace/` 작업판을 관리하며 4개 역할을 나눠 수행합니다.
 2. **선택형 Python 엔진 층 (`backend/` + `mcp_server/`):** 같은 5단계 흐름과 안전장치를 코드(LangGraph + FastAPI + SQLite)로 강제합니다. 서버를 껐다 켜도 멈춘 지점에서 이어서 실행할 수 있고, 구독이 없는 환경에서도 `FakeRunner`로 전체 흐름을 시연할 수 있습니다.
 
 두 층은 프로젝트 안의 기억 파일 이름(`.ai_workspace/status.md`, `context_summary.md`, `acceptance_criteria.md`, `adr/`)과 실수 노트 형식(`memory_vault/troubleshooting/`)을 공유해 서로 이어서 쓸 수 있습니다.
@@ -25,13 +25,14 @@ cli-orchestra/
 ├── README.md                                 # 영문 메인 소개 (글로벌 입구)
 ├── README.ko.md                              # 한국어 소개
 ├── pyproject.toml                            # Python 3.12+, 의존성 · ruff · pytest 설정
-├── skills/cli-orchestra/                     # [스킬 층] 의존성 0개 에이전트 스킬 패키지 (6개 파일)
-│   ├── SKILL.md                              # 지휘자 핵심 지침 (173줄, agentskills.io 호환)
+├── skills/cli-orchestra/                     # [스킬 층] 의존성 0개 에이전트 스킬 패키지 (7개 파일)
+│   ├── SKILL.md                              # 지휘자 핵심 지침 (208줄, agentskills.io 호환 · 0단계 자동 탐지 포함)
 │   ├── LICENSE                               # MIT
 │   └── references/
-│       ├── cli-adapters.md                   # 교체 가능한 CLI 어댑터 규약 · 오류 분류 · 전환 체크리스트
+│       ├── cli-adapters.md                   # 0단계 탐지 · 7종 CLI 어댑터 규약 · 오류 분류 · 전환 체크리스트
+│       ├── role-benchmarks.md                # 역할별 벤치마크 기준 · 범용 4슬롯 모델 추천 알고리즘
 │       ├── hub-and-memory.md                 # .ai_workspace/ 작업판 · 파일 잠금 · 4항목 전달서 · 분량 상한
-│       ├── output-schemas.md                 # 기획/검토 JSON 형식 · ADR/실수 노트 템플릿
+│       ├── output-schemas.md                 # 기획/검토 JSON 형식 · 사용자 관문/보고 템플릿 · ADR/실수 노트 템플릿
 │       └── optional-backend.md               # 선택형 Python 백엔드 연결 안내
 ├── backend/app/                              # [엔진 층] 선택형 Python 오케스트레이션 백엔드
 │   ├── __main__.py                           # 실행 진입점 (python -m backend.app, 토큰 생성 · 브라우저 오픈)
@@ -62,7 +63,7 @@ cli-orchestra/
 │   ├── adr/                                  # 설계 결정 기록 목차 + ADR 0001~0007
 │   ├── research/                             # 기술 실측(01) · 라이브 완주(02) · 스킬 드라이런(03) · 4모드 벤치마크(04)
 │   └── archive/                              # 초기 구상 초안 (design-blueprint, architecture-v1)
-└── dist/cli-orchestra-skill.zip              # 배포용 스킬 압축본 (약 17.5KB)
+└── dist/cli-orchestra-skill.zip              # 배포용 스킬 압축본 (약 23.7KB)
 ```
 
 ---
@@ -192,6 +193,8 @@ flowchart TD
 | **`permission_gate`** (`permission_request`) | 거부된 도구명·상세 내역(`denials`) | 허용하고 재시도(`approve`, 승인 도구 `--allowedTools` 전달) · 거절(`reject`) · 취소(`cancel`) |
 | **`review_limit_gate`** (`review_limit`) | 반복 횟수(`review_loops`) · 남은 검토 이슈 목록(`issues`) | 작업 전 상태로 되돌리기(`rollback`, 1순위) · 한 번 더 수정(`retry`) · 이대로 마무리(`accept`) · 취소(`cancel`) |
 | **`fallback_gate`** (`cli_fallback`) | 실패한 CLI · 단계 · 원인(`rate_limit`/`auth`/`timeout`) · 대체 후보 CLI | 대체 CLI로 이어가기(`switch`, 이전 모델·세션 자동 초기화) · 취소(`cancel`) |
+
+*참고: 스킬 단독 실행 시에는 위 4개 관문에 더해, 작업 시작 전 설치된 CLI와 역할별 추천 배정표·자율 모드를 한 번에 확인하는 **0단계 설정 관문(`setup`)**을 먼저 거칩니다(`skills/cli-orchestra/references/role-benchmarks.md`).*
 
 ### ② 작업 마무리 정량 보고 (`finalize` · `GET /metrics/summary`)
 
