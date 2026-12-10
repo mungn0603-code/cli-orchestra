@@ -19,6 +19,7 @@
 - [기술 근거 조사 및 실측 보고서](docs/research/01-technical-evidence.md)
 - [ADR-0001: 핵심 아키텍처 결정 기록](docs/adr/0001-core-architecture.md)
 - [ADR-0002: 개인용 Gemini CLI 지원 종료에 따른 agy 전환](docs/adr/0002-gemini-cli-to-agy.md)
+- [ADR-0003: MCP 기억 서버 주입 방식 (agy 전역 등록 + claude strict)](docs/adr/0003-agy-mcp-registration.md)
 
 ## 개발 로드맵
 - [x] **0단계:** 문제 정의, 설계 인터뷰, 초기 청사진 및 ADR-0001 작성

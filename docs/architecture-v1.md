@@ -18,7 +18,7 @@ cli-orchestra/
 │   │   ├── schemas/                # 요청/응답·요약 카드·장단점 선택 데이터 모델
 │   │   ├── runners/
 │   │   │   ├── base.py             # CliRunner 추상 인터페이스 + 정규화 이벤트 모델
-│   │   │   ├── claude_runner.py    # Claude Code CLI 어댑터 (stdin=DEVNULL, stream-json)
+│   │   │   ├── claude_runner.py    # Claude Code CLI 어댑터 (프롬프트 stdin 전달, stream-json)
 │   │   │   └── agy_runner.py       # Antigravity CLI (agy) 어댑터 (stream-json, --mode plan)
 │   │   ├── graph/
 │   │   │   ├── state.py            # LangGraph OrchestraState 정의
@@ -39,7 +39,7 @@ cli-orchestra/
 │   ├── design-blueprint.md
 │   ├── architecture-v1.md
 │   ├── research/01-technical-evidence.md
-│   └── adr/0001-core-architecture.md
+│   └── adr/                        # 0001 핵심 구조 · 0002 agy 전환 · 0003 MCP 주입 방식
 └── pyproject.toml                  # Python 3.12+, ruff, pytest, langgraph, fastapi, mcp
 ```
 
@@ -77,6 +77,12 @@ flowchart TD
     N5 --> E["END"]
 ```
 
+### 실행 노드와 관문(gate) 노드 분리 (Stage 1 리뷰 합의)
+- 위 그림의 `interrupt`는 **CLI를 실행하는 노드 안에서 호출하지 않고**, 별도 관문 노드(`*_gate`)로 분리한다.
+  - **이유:** LangGraph는 `Command(resume=...)`로 재개할 때 `interrupt`를 호출한 노드를 처음부터 다시 실행한다. 실행 노드 안에서 `interrupt`를 부르면 승인 한 번에 CLI가 다시 호출되어 토큰과 시간이 두 번 든다.
+  - 실행 노드는 CLI 결과를 상태에 기록만 하고, 관문 노드가 그 결과를 읽어 `interrupt` 여부를 결정한다.
+- **build 전 git 스냅샷:** `build_node` 진입 직전에 대상 저장소의 상태를 기록한다(`git stash create` 또는 작업 브랜치 커밋 해시). 검토에서 불합격하거나 사용자가 중단하면 이 스냅샷으로 되돌린다. 커밋·푸시는 하지 않는다.
+
 ### 사용량 한도 · 오류 발생 시 공통 복구 흐름
 - 어느 노드에서든 CLI 어댑터가 **사용량 한도(rate limit)**, **미로그인(code 41)**, **타임아웃**을 감지하면 예외로 작업을 죽이지 않고 즉시 `interrupt({type: "cli_fallback", failed_cli, alternative_cli, reason})`를 호출합니다.
 - 사용자가 대시보드에서 **"남은 CLI로 이어가기"**를 누르면 `role_assignments`에서 해당 단계 CLI를 교체해 같은 노드부터 즉시 재실행합니다.
@@ -89,9 +95,24 @@ flowchart TD
 
 | 메서드 / 필드 | 역할 |
 | :--- | :--- |
-| `run(prompt, cwd, permission_mode, mcp_config_path, json_schema, on_event)` | 비동기 서브프로세스 실행(`stdin=DEVNULL`), 스트리밍 이벤트를 콜백으로 전달 |
-| `cancel()` | 사용자가 대시보드에서 "즉시 멈춤" 클릭 시 하위 프로세스 안전 종료 |
-| `RunResult` (반환값) | `text`, `session_id`, `duration_ms`, `usage`, `permission_denials`, `error_kind` (`none \| auth \| rate_limit \| timeout \| unknown`) |
+| `run(prompt, options: RunOptions, on_event)` | 비동기 서브프로세스 실행. `claude`는 프롬프트를 **stdin(PIPE)**으로 전달하고(cmd.exe 메타문자 · 8191자 제한 · `--mcp-config` 가변 인자 흡수 회피), stdout(stream-json 줄 단위) · stderr · stdin을 동시에 처리해 파이프 데드락을 막는다 |
+| `cancel()` | 해당 러너의 진행 중 호출을 모두 종료하고 `error_kind=cancelled` 결과를 반환하게 한다. 호출 하나만 멈추려면 그 asyncio 태스크를 취소한다(프로세스 트리 종료 후 `CancelledError` 재전파) |
+| 프로세스 종료 | Windows는 `taskkill /T /F /PID`로 하위 트리까지 종료(`claude.cmd → node → 도구 프로세스`) |
+| 실행 상태 | 호출 단위 지역 변수로 관리. 같은 러너 인스턴스를 여러 노드가 동시에 써도 결과가 섞이지 않는다 |
+| `RunResult` (반환값) | `text`, `session_id`, `duration_ms`, `usage`, `permission_denials`, `error_kind` (`none \| auth \| rate_limit \| timeout \| cancelled \| unknown`) |
+
+### 실시간 이벤트 계약 (`RunnerEvent.kind`)
+| kind | 의미 | 발생 |
+| :--- | :--- | :--- |
+| `started` | 프로세스 시작 직전 | 호출당 1회 |
+| `text_delta` | 모델 텍스트 조각 | 0회 이상 |
+| `tool_use` | 도구 호출(`message`=도구 이름, `raw`=원본 블록) | 0회 이상 |
+| `result` | 정상 종료(종료 이벤트) | 호출당 1회, `error`와 배타 |
+| `error` | 실패 종료(`raw.error_kind`에 `timeout`·`rate_limit` 등) | 호출당 1회, `result`와 배타 |
+
+- 최종 `RunResult`는 stream의 마지막 `result` 이벤트에서 만들고, 그런 이벤트가 없으면 stdout 전체에서 마지막 JSON 객체를 찾는 기존 방식으로 대체한다.
+- `claude`는 `--output-format stream-json --verbose`가 필요하다. `agy`의 stream-json 중간 이벤트 스키마는 아직 실측하지 않았으므로 관대한 매핑으로 두고, `pytest -m live` 결과로 필드명을 고정한다.
+- `agy --print-timeout`은 바깥 타임아웃의 90%로 설정해서, `agy`가 강제 종료되기 전에 스스로 구조화된 오류를 낼 수 있게 한다.
 
 ### 역할별 1차 기본 추천 배정 (설정으로 변경 가능)
 | 역할 | 1차 추천 CLI | 기본 권한 모드 | 추천 근거 |
@@ -112,9 +133,17 @@ flowchart TD
 | `search_troubleshooting(query, limit)` | 실수 노트에서 키워드 기반 과거 문제·해결법 검색 | 1단계 조사 시작 전, 오류 발생 시 |
 | `record_troubleshooting(title, symptom, root_cause, fix, prevention)` | 새 실수 노트를 마크다운으로 저장하고 검색 인덱스 갱신 | 5단계 마무리, 디버깅 해결 직후 |
 | `read_project_context(project_dir)` | `.ai_workspace/status.md`, `context_summary.md`, `acceptance_criteria.md` 조회 | 모든 단계 진입 시 |
-| `update_project_context(project_dir, status, summary)` | 진행 상태와 압축 맥락 문서 갱신 | 각 단계 완료 시 |
+| `update_project_context(project_dir, status, summary, acceptance_criteria)` | 진행 상태 · 압축 맥락 · 합격 기준 문서 갱신 | 각 단계 완료 시 |
 | `list_adrs(project_dir)` | 확정된 설계 결정 기록(ADR) 목록·요약 조회 | 기획 · 구현 · 검토 시 |
 | `write_adr(project_dir, title, context, decision, rejected_alternatives)` | 새 ADR 마크다운 파일 생성 | 기획 승인 후 |
+
+### 서버 경계와 안정성 (Stage 1 리뷰 반영)
+- **경로 경계:** `project_dir`는 `Path(project_dir).resolve().is_relative_to(root)`를 만족하는 실존 디렉터리만 허용한다. `root`는 `CLI_ORCHESTRA_ALLOWED_ROOT`이고, 설정하지 않으면 저장소의 상위 폴더(예: `C:\dev`)를 쓴다. `..` 경로 탈출과 심볼릭 링크 탈출 모두 `resolve()` 후 검사하므로 막힌다.
+- **vault 경로:** 기본값은 `<repo>/memory_vault`(절대경로)이다. CLI가 어느 cwd에서 서버를 띄워도 기억 저장소가 하나로 유지된다.
+- **import 부작용 제거:** `create_server()`는 `__main__`에서만 호출한다(`python -m mcp_server.server`).
+- **SQLite:** 모든 연결을 `contextlib.closing`으로 닫는다. Windows에서 DB 파일 잠금이 남지 않는다.
+- **재색인:** 마크다운이 원본이다. 서버를 시작할 때 `reindex_troubleshooting()`이 실수 노트 폴더를 다시 읽어 색인을 재구성하므로, Obsidian 등에서 고치거나 지운 내용이 반영된다.
+- **MCP 주입:** `claude`는 `--mcp-config … --strict-mcp-config`, `agy`는 전역 1회 등록([ADR-0003](adr/0003-agy-mcp-registration.md)).
 
 ---
 
@@ -122,6 +151,13 @@ flowchart TD
 - 대시보드에서 서버로 보내는 요청(작업 시작 · 승인 · 방향 수정 · 멈춤)은 일반 REST API(`POST`)로 명확하게 처리하고,
 - 서버에서 대시보드로 흘려보내는 실시간 로그·단계 전환·요약 카드는 **SSE(Server-Sent Events)**를 사용합니다.
 - **이유:** 브라우저 표준 `EventSource`가 자동 재연결을 지원하고, FastAPI에서 코드가 훨씬 단순하며 단방향 스트리밍에 과설계가 없습니다.
+
+### localhost 보안
+- 서버는 `127.0.0.1`에만 바인드한다(`0.0.0.0` 금지).
+- 이 서버는 로컬 CLI에 코드 수정 권한을 주는 실행기이므로, 같은 PC의 다른 웹페이지가 `fetch("http://127.0.0.1:…")`로 작업을 시작하지 못하게 막아야 한다. 서버를 시작할 때 무작위 토큰(`secrets.token_urlsafe`)을 만들고, 모든 REST 요청은 `Authorization: Bearer <token>`을 요구한다. SSE는 `EventSource`가 헤더를 보낼 수 없으므로 쿼리 파라미터로 토큰을 받는다. CORS 허용 출처는 대시보드 출처 하나로 제한한다.
+
+### Windows 이벤트 루프 주의
+- asyncio 서브프로세스는 Windows에서 `ProactorEventLoop`에서만 동작한다(Python 3.8+ 기본값). `SelectorEventLoop`를 강제하는 설정(일부 라이브러리의 `WindowsSelectorEventLoopPolicy`, uvicorn `--loop` 옵션 등)을 쓰면 `NotImplementedError`가 난다. FastAPI/uvicorn 기동 설정과 테스트 모두 Proactor 기본값을 유지한다.
 
 ---
 
@@ -135,3 +171,18 @@ flowchart TD
 | **Stage 2: LangGraph 핵심 파이프라인** | `OrchestraState`, 5개 노드, `AsyncSqliteSaver`, 3가지 개입 모드, 한도 대체 `interrupt`, 맥락 압축기 | 중단 → 서버 재시작 → `Command(resume=...)` 복구 통합 테스트 통과 |
 | **Stage 3: FastAPI 서버 + SSE 스트리밍** | REST API(시작 · 승인 · 멈춤 · 지표 조회) + SSE 실시간 이벤트 송출 + 권한 거부 팝업 연동 | API 통합 테스트 및 스트리밍 이벤트 순서 검증 통과 |
 | **Stage 4: 로컬 웹 대시보드** | React/Vite 대시보드 (상단 제어 바 · 쉬운 요약/장단점 카드 · 접이식 원본 로그 · 우측 기억/ADR 패널 · 성과 지표) | 실제 샘플 과제로 1단계~5단계 종단 간 시연 완료 |
+
+### FakeRunner 시연 모드
+- `CliRunner`를 구현한 `FakeRunner`가 미리 녹화한 stream-json 줄을 같은 이벤트 계약(`started → text_delta/tool_use → result|error`)으로 재생한다.
+- 용도는 두 가지다. (1) 사용량 한도나 미로그인 상태에서도 Stage 2~4 통합 테스트와 대시보드 시연을 돌린다. (2) `rate_limit`·`timeout` 같은 오류 경로를 확정적으로 재현해 `cli_fallback` interrupt를 검증한다.
+- 설정 하나(예: `CLI_ORCHESTRA_FAKE=1`)로 전환하고, 대시보드에는 "시연 모드" 배지를 표시해 실측 지표와 섞이지 않게 한다.
+
+### 실측 지표 4개 (성과 저장 기준)
+| 지표 | 계산 | 출처 |
+| :--- | :--- | :--- |
+| **사람 개입 횟수** | 작업당 `interrupt` 응답 수(승인 관문 제외 / 포함 각각) | `human_interventions` |
+| **단계 소요 시간** | 노드별 `RunResult.duration_ms` 합과 작업 전체 경과 시간 | `RunResult`, `started_at` |
+| **맥락 압축률** | `1 - compacted_chars_total / raw_chars_total` | 압축기 |
+| **실수 노트 재사용** | `search_troubleshooting` 적중 수와, 적중 후 같은 오류 재발 여부 | `troubleshooting_hits` |
+
+- 토큰 사용량(`usage`)은 참고값으로만 기록하고 성과 지표로 쓰지 않는다. 시연 모드 결과는 집계에서 뺀다.
