@@ -131,6 +131,13 @@ def test_claude_build_args_turbo_disallowed_tools(tmp_path: Path) -> None:
     assert "--disallowedTools" not in runner.build_args("x", RunOptions(cwd=tmp_path))
 
 
+def test_claude_build_args_allowed_tools(tmp_path: Path) -> None:
+    runner = ClaudeCliRunner(executable="claude")
+    argv = runner.build_args("x", RunOptions(cwd=tmp_path, allowed_tools=["Bash", "Edit"]))
+    assert argv[argv.index("--allowedTools") + 1] == "Bash,Edit"
+    assert "--allowedTools" not in runner.build_args("x", RunOptions(cwd=tmp_path))
+
+
 def test_agy_build_args_inner_timeout_shorter_than_outer(tmp_path: Path) -> None:
     runner = AgyCliRunner(executable="agy")
     options = RunOptions(
@@ -230,6 +237,20 @@ def test_agy_parse_output_normalizes_success_and_error() -> None:
     assert ok_res.session_id == "conv-99"
     assert ok_res.duration_ms == 2500
     assert ok_res.usage.thinking_tokens == 20
+    assert ok_res.permission_denials == []
+
+    denied = {"tool": "run_command", "command": "pytest"}
+    blocked_stdout = json.dumps(
+        {
+            "conversation_id": "conv-100",
+            "status": "SUCCESS",
+            "response": "",
+            "denied_actions": [denied, "not-a-dict"],
+        }
+    )
+    blocked = runner.parse_output(stdout=blocked_stdout, stderr="", exit_code=0, elapsed_ms=10)
+    assert blocked.ok and blocked.text == ""
+    assert blocked.permission_denials == [denied]
 
     err_res = runner.parse_output(
         stdout="",

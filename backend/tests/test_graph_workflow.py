@@ -9,7 +9,7 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.types import Command
 
 from backend.app.graph import ProjectLockRegistry, build_workflow, initial_state
-from backend.app.graph.nodes import TURBO_DISALLOWED_TOOLS
+from backend.app.graph.nodes import TURBO_DISALLOWED_TOOLS, OrchestraNodes
 from backend.app.runners import (
     ErrorKind,
     EventCallback,
@@ -32,6 +32,7 @@ class _RecordingRunner(FakeRunner):
         super().__init__(name, script)
         self.prompts: dict[str, str] = {}
         self.options: dict[str, RunOptions] = {}
+        self.history: dict[str, list[RunOptions]] = {}  # every RunOptions per stage, in order
 
     async def run(
         self, prompt: str, options: RunOptions, on_event: EventCallback | None = None
@@ -39,6 +40,7 @@ class _RecordingRunner(FakeRunner):
         stage = stage_of(prompt)
         self.prompts[stage] = prompt
         self.options[stage] = options
+        self.history.setdefault(stage, []).append(options)
         return await super().run(prompt, options, on_event)
 
 
@@ -264,6 +266,70 @@ async def test_permission_denial_gate_reruns_build_once_approved(
     assert out["status"] == "completed"
     assert out["build_permission_mode"] == "accept_edits"
     assert runners["claude"].calls == ["plan", "build", "build"]
+    first_build, retried_build = runners["claude"].history["build"]
+    assert first_build.allowed_tools is None
+    assert retried_build.allowed_tools == ["Bash"]
+    assert retried_build.permission_mode == PermissionMode.ACCEPT_EDITS
+
+
+async def test_review_prompt_forbids_shell_commands(
+    tmp_path: Path, store: MemoryStore, project: Path
+) -> None:
+    runners = _runners()
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        await graph.ainvoke(_start(project, "rp"), _cfg("rp"))
+        await graph.ainvoke(Command(resume="approve"), _cfg("rp"))
+
+    prompt = runners["agy"].prompts["review"]
+    assert "읽기 전용 모드" in prompt
+    assert "셸 명령(pytest 등)을 실행하거나 파일을 수정하지 마라" in prompt
+
+
+async def test_review_blocked_action_reports_clear_issue(
+    tmp_path: Path, store: MemoryStore, project: Path
+) -> None:
+    denial = {"tool": "run_command", "command": "pytest"}
+    blocked = FakeResponse(text="", permission_denials=[denial])
+    runners = _runners(agy={"review": blocked})
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        await graph.ainvoke(_start(project, "rb", max_review_loops=1), _cfg("rb"))
+        out = await graph.ainvoke(Command(resume="approve"), _cfg("rb"))
+        card = _card(out)
+
+    assert card["type"] == "review_limit"
+    assert card["issues"] == ["읽기 전용 검토 중 허용되지 않은 명령 실행이 차단되었습니다."]
+
+
+async def test_review_empty_text_without_denials_keeps_parse_error(
+    tmp_path: Path, store: MemoryStore, project: Path
+) -> None:
+    runners = _runners(agy={"review": FakeResponse(text="산문만 있음")})
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        await graph.ainvoke(_start(project, "re", max_review_loops=1), _cfg("re"))
+        out = await graph.ainvoke(Command(resume="approve"), _cfg("re"))
+
+    assert _card(out)["issues"] == ["검토 결과 JSON을 해석하지 못했습니다."]
+
+
+async def test_review_requests_structured_json_via_schema(
+    tmp_path: Path, store: MemoryStore, project: Path
+) -> None:
+    runners = _runners()
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        await graph.ainvoke(_start(project, "js"), _cfg("js"))
+        out = await graph.ainvoke(Command(resume="approve"), _cfg("js"))
+
+    assert out["status"] == "completed"
+    schema = json.loads(runners["agy"].options["review"].json_schema or "")
+    assert schema["required"] == ["passed", "issues"]
+    assert set(schema["properties"]) == {"passed", "issues"}
+    # Only review is schema-constrained; other stages keep free-form output.
+    assert runners["agy"].options["research"].json_schema is None
+    assert runners["claude"].options["plan"].json_schema is None
 
 
 @pytest.mark.parametrize(
@@ -295,6 +361,24 @@ async def test_approval_modes_route_through_their_gates(
     assert out["plan_approved"] is True
     assert runners["agy"].calls == ["research", "review"]
     assert runners["claude"].calls == ["plan", "build"]
+
+
+@pytest.mark.parametrize("mode", ["auto", "turbo"])
+async def test_auto_and_turbo_pause_at_plan_gate_when_acceptance_criteria_empty(
+    tmp_path: Path, store: MemoryStore, project: Path, mode: str
+) -> None:
+    # Prose without a JSON object parses to acceptance_criteria == [].
+    runners = _runners(claude={"plan": FakeResponse(text="산문으로만 쓴 기획")})
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        out = await graph.ainvoke(_start(project, mode, approval_mode=mode), _cfg(mode))
+        card = _card(out)
+        snapshot = await graph.aget_state(_cfg(mode))
+
+    assert card["type"] == "plan_approval"
+    assert card["acceptance_criteria"] == []
+    assert snapshot.next == ("plan_gate",)
+    assert runners["claude"].calls == ["plan"]  # build never started
 
 
 def test_initial_state_rejects_unknown_approval_mode(project: Path) -> None:
@@ -472,6 +556,156 @@ async def test_followup_skips_research_and_passes_prior_context(
 
     assert out["status"] == "completed"
     assert prior in runners["agy"].prompts["research"]
+
+
+async def test_fallback_switch_drops_stage_model_and_session_only_for_that_stage(
+    tmp_path: Path, store: MemoryStore, project: Path
+) -> None:
+    runners = _runners(claude={"plan": FakeResponse(error_kind=ErrorKind.RATE_LIMIT)})
+    state = _start(
+        project,
+        "fb",
+        role_models={"research": "gemini", "plan": "opus", "build": "opus"},
+    )
+    state["stage_sessions"] = {"plan": "old-plan", "build": "old-build"}
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        out = await graph.ainvoke(state, _cfg("fb"))
+        card = _card(out)
+        assert (card["type"], card["stage"], card["alternative_cli"]) == (
+            "cli_fallback",
+            "plan",
+            "agy",
+        )
+        # The failed claude call was still allowed to resume its own session with its model.
+        failed = runners["claude"].options["plan"]
+        assert (failed.model, failed.session_id) == ("opus", "old-plan")
+
+        out = await graph.ainvoke(Command(resume="switch"), _cfg("fb"))
+        assert _card(out)["type"] == "plan_approval"
+        # agy never receives claude's model name or session id.
+        switched = runners["agy"].options["plan"]
+        assert switched.model is None and switched.session_id is None
+        out = await graph.ainvoke(Command(resume="approve"), _cfg("fb"))
+
+    assert out["status"] == "completed"
+    assert out["role_models"] == {"research": "gemini", "build": "opus"}
+    assert out["role_assignments"]["plan"] == "agy"
+    # Other stages keep their model and session.
+    assert runners["agy"].options["research"].model == "gemini"
+    build = runners["claude"].options["build"]
+    assert (build.model, build.session_id) == ("opus", "old-build")
+    # The new plan session belongs to agy now.
+    assert out["stage_sessions"]["plan"].startswith("fake-agy-")
+
+
+async def test_existing_project_memory_is_injected_into_research_and_plan(
+    tmp_path: Path, store: MemoryStore, project: Path
+) -> None:
+    store.update_project_context(
+        project,
+        status="STATUS-MARK 진행 중",
+        summary="SUMMARY-MARK 지난 작업 요약",
+        acceptance_criteria="- CRITERIA-MARK 로그인 성공",
+    )
+    store.write_adr(project, "ADR-TITLE-MARK 세션 방식", "ctx", "dec", "rej")
+    runners = _runners()
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        out = await graph.ainvoke(_start(project, "m1"), _cfg("m1"))
+        assert _card(out)["type"] == "plan_approval"
+
+    research = runners["agy"].prompts["research"]
+    for mark in ("STATUS-MARK", "SUMMARY-MARK", "CRITERIA-MARK", "ADR-TITLE-MARK"):
+        assert mark in research
+    # plan follows a research handoff: only ADR titles, no repeated status/summary/criteria.
+    plan = runners["claude"].prompts["plan"]
+    assert "ADR-TITLE-MARK" in plan
+    for mark in ("STATUS-MARK", "SUMMARY-MARK", "CRITERIA-MARK"):
+        assert mark not in plan
+
+
+async def test_plan_without_research_gets_full_memory_and_empty_project_adds_nothing(
+    tmp_path: Path, store: MemoryStore, project: Path
+) -> None:
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    store.update_project_context(project, status="STATUS-MARK", summary="SUMMARY-MARK")
+    runners = _runners()
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        await graph.ainvoke(_start(project, "m2", skip_research=True), _cfg("m2"))
+        plan = runners["claude"].prompts["plan"]
+        assert "STATUS-MARK" in plan and "SUMMARY-MARK" in plan
+
+        await graph.ainvoke(_start(empty, "m3"), _cfg("m3"))
+
+    assert "기존 프로젝트 메모리" not in runners["agy"].prompts["research"]
+    assert "기존 프로젝트 메모리" not in runners["claude"].prompts["plan"]
+
+
+async def test_existing_memory_block_caps_size_and_adr_count(
+    store: MemoryStore, project: Path
+) -> None:
+    nodes = OrchestraNodes(lambda name: FakeRunner(name), store)
+    assert await nodes._existing_memory_block(str(project)) == ""
+
+    store.update_project_context(
+        project, status="s" * 1000, summary="m" * 2000, acceptance_criteria="c" * 2000
+    )
+    for i in range(10):
+        store.write_adr(project, f"adr-{i:02d}", "c", "d", "r")
+    block = await nodes._existing_memory_block(str(project))
+    assert "s" * 300 in block and "s" * 301 not in block
+    assert "m" * 800 in block and "m" * 801 not in block
+    assert "c" * 500 in block and "c" * 501 not in block
+    assert block.count(".md:") == 8  # latest 8 of 10 ADRs
+    assert "adr-09" in block and "adr-01" not in block
+
+    adrs_only = await nodes._existing_memory_block(str(project), include_context=False)
+    assert "m" * 10 not in adrs_only and "adr-09" in adrs_only
+
+
+async def test_plan_revision_and_build_fix_loop_resume_previous_session(
+    tmp_path: Path, store: MemoryStore, project: Path
+) -> None:
+    review = [
+        FakeResponse(text=json.dumps({"passed": False, "issues": ["기준1 미달"]})),
+        FakeResponse(text=json.dumps({"passed": True, "issues": []})),
+    ]
+    runners = _runners(agy={"review": review})
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        await graph.ainvoke(_start(project, "ss"), _cfg("ss"))
+        await graph.ainvoke(
+            Command(resume={"action": "revise", "feedback": "JWT로"}), _cfg("ss")
+        )
+        out = await graph.ainvoke(Command(resume="approve"), _cfg("ss"))
+
+    assert out["status"] == "completed"
+    plans = runners["claude"].history["plan"]
+    assert [o.session_id for o in plans] == [None, "fake-claude-1"]
+    builds = runners["claude"].history["build"]
+    assert [o.session_id for o in builds] == [None, "fake-claude-3"]  # after 2 plans + 1 build
+    # Stages that never loop on the same CLI never resume.
+    assert all(o.session_id is None for o in runners["agy"].history["review"])
+    assert all(o.session_id is None for o in runners["agy"].history["research"])
+    assert out["stage_sessions"] == {"plan": "fake-claude-2", "build": "fake-claude-4"}
+
+
+async def test_permission_retry_build_resumes_previous_session(
+    tmp_path: Path, store: MemoryStore, project: Path
+) -> None:
+    denial = {"tool_name": "Bash", "tool_input": {"command": "npm install"}}
+    builds = [FakeResponse(text="일부", permission_denials=[denial]), FakeResponse(text="완료")]
+    runners = _runners(claude={"build": builds})
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        await graph.ainvoke(_start(project, "ps"), _cfg("ps"))
+        await graph.ainvoke(Command(resume="approve"), _cfg("ps"))
+        await graph.ainvoke(Command(resume="approve"), _cfg("ps"))
+
+    assert [o.session_id for o in runners["claude"].history["build"]] == [None, "fake-claude-2"]
 
 
 def test_project_lock_registry_normalizes_paths(project: Path) -> None:
