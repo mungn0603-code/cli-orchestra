@@ -1,63 +1,82 @@
-# 02. 실제 CLI 라이브 E2E 검증 보고서
+# 02. 실제 CLI 라이브 완주 검증 보고서 (왜 고쳤고, 숫자가 얼마나 좋아졌는가)
 
 - **작성일:** 2026-12-11
-- **브랜치:** `fix/backend-fallback-and-memory`
-- **목적:** FakeRunner 단위 테스트로는 드러나지 않는 실제 `claude` · `agy` 연동 문제를 라이브 실행으로 찾아 고치고, 수정 전후 지표를 비교합니다.
+- **관련 이슈 · 커밋:** 이슈 `#15` · `#16`, 커밋 `548b9b5` · `64806c8` · `efa3a37`
+- **관련 결정:** [ADR-0007](../adr/0007-live-e2e-hardening.md) · [ADR-0006](../adr/0006-reliability-session-diet-and-demo-mode.md)
+- **검증 대상 코드:** `backend/app/runners/claude_runner.py`, `backend/app/runners/agy_runner.py`, `backend/app/graph/nodes.py`, `skills/cli-orchestra/`
 
 ---
 
-## 1. 검증 환경
+## 한눈에 보는 성과 (왜 → 무엇을 → 결과)
 
-| 항목 | 값 |
+- **왜 했는가:** 가짜 실행기(`FakeRunner`) 자동 테스트 **67개**가 모두 통과했지만, 실제 PC의 `claude`와 `agy`는 모의 테스트가 흉내 내지 못하는 권한 정책·응답 특성이 있습니다. 실전에서 정말 5단계 끝까지 돌아가는지 확인해야 했습니다.
+- **무엇을 돌려봤는가:** 격리된 임시 Git 저장소(`calc.py`, `test_calc.py`)에 **`multiply(a, b)` 곱셈 함수와 `test_multiply` 단위 테스트를 추가**하는 5단계 파이프라인(조사 → 기획 승인 → 구현 → 교차 검토 → 마무리)을 실제 `claude` + `agy`로 **3회** 연속 실행하며 문제를 찾아 고쳤습니다.
+- **무엇을 달성했는가:** 실전 버그 2건을 코드와 스킬 문서 양쪽에 반영한 결과, 1차 실행에서 검토 불합격으로 끝나던 흐름이 **3차에서 5단계 완전 합격**으로 바뀌었고, **토큰 38.4% 절감(`52,317 → 32,225`) · 사람 개입 50% 감소(`6회 → 3회`) · 단계 전달서 34.4% 압축(`4,482자 → 2,942자`)**을 실측했습니다.
+
+---
+
+## 1. 실험 환경과 실제로 실행한 과제
+
+| 항목 | 설정값 |
 | :--- | :--- |
-| OS | Windows |
-| `claude` | `2.1.337` (`plan` · `build` 단계, sonnet) |
-| `agy` | `1.5.25` (네이티브 `.exe`, `research` · `review` 단계) |
-| 승인 모드 | `approval_mode="default"` |
-| 대상 프로젝트 | 격리된 임시 git 저장소 (`calc.py` + `test_calc.py`) |
-| 과제 | `multiply(a: int, b: int) -> int` 추가 및 `test_multiply` 작성 |
+| **운영체제** | Windows |
+| **조사 · 검토 담당** | Antigravity CLI (`agy 1.5.25`, 네이티브 `.exe`, 읽기 전용 `plan` 모드) |
+| **기획 · 구현 담당** | Claude Code (`claude 2.1.337`, `sonnet` 모델) |
+| **자율 모드** | `default` (기획 승인 관문 + 권한 거부 시 사람 확인) |
+| **테스트 저장소** | 격리된 임시 Git 저장소 (`calc.py` + `test_calc.py`) |
+| **실제 맡긴 과제** | `multiply(a: int, b: int) -> int` 함수 추가 및 `test_multiply` 테스트 코드 작성·통과 |
 
 ---
 
-## 2. 라이브 실행 3회 결과 (수정 전후 비교)
+## 2. 1차 → 2차 → 3차 개선 스토리 (왜 고쳤고 어떻게 달라졌나)
 
-| 항목 | Run #1 (수정 전) | Run #2 (`--allowedTools` + `review --json-schema` 적용) | Run #3 (`denied_actions` 파싱 + 읽기 전용 무셸 지시 적용) |
-| :--- | :--- | :--- | :--- |
-| `status` | `accepted_with_issues` | `accepted_with_issues` | **`completed`** |
-| `duration_ms` | 83,682 | 95,049 | 84,161 |
-| `total_tokens` | 52,317 | 51,349 | **32,225 (Run #1 대비 -38.4%)** |
-| `human_interventions` | 6 | 4 | **3 (Run #1 대비 -50%)** |
-| `permission_request` (Bash) | 4회 반복 | 2회 | — |
-| `review_result` | `passed=False` (JSON 해석 실패 2회) | 빈 응답 (아래 원인 참조) | **`{"passed": True, "issues": []}`** |
-| `troubleshooting_hits` | — | — | 1 |
-| 전달서 압축 | — | — | `raw_chars` 4,482 → `compacted_chars` 2,942 (34.4% 감소) |
-| 샘플 `pytest` | exit `0` | — | exit `0` (`2 passed in 0.02s`) |
+### 문제 ①: 권한 허용을 눌렀는데도 터미널 명령이 4번이나 계속 막힘 (1차 → 2차)
+- **왜 생겼는가:** 구현 단계에서 `claude`가 테스트를 돌리려고 셸 명령(`Bash`)을 요청했습니다. 사용자가 승인해서 권한 모드를 파일 편집 허용(`acceptEdits`)으로 넓혀 줬지만, Claude Code는 그 모드만으로는 `Bash`를 열어 주지 않아 똑같은 승인 요청이 **4회 반복**됐습니다.
+- **무엇을 고쳤는가 (`64806c8`):** 사용자가 승인한 도구 이름(예: `Bash`)을 `ClaudeCliRunner`의 `--allowedTools` 인자로 함께 넘기도록 수정했습니다(`claude_runner.py`, `nodes.py`). 전체 권한을 무작정 푸는 대신 허락받은 도구만 좁게 연 것입니다.
+- **정량 결과:** 불필요한 권한 반복 요청이 사라지며 사람 개입이 **6회 → 4회 → 최종 3회(-50%)**로 줄었습니다.
 
-- Run #2의 `review` 빈 응답 원인: `agy --mode plan`이 `run_command`(`pytest`)를 실행하려다 차단되어 `response`는 빈 문자열, `denied_actions`만 채워진 채 종료됐습니다.
-- Run #3에서 `.ai_workspace/`의 status · context · acceptance criteria · `ADR-0001`이 실제로 기록된 것을 확인했습니다.
-- 소요 시간(`duration_ms`)은 세 번 모두 83~95초 범위로, 이번 수정의 효과는 시간이 아니라 토큰 · 사람 개입 · 최종 판정에서 나타났습니다.
+### 문제 ②: 읽기 전용 검토 AI가 조용히 빈 답을 내고 불합격 처리됨 (2차 → 3차)
+- **왜 생겼는가:** `agy` 검토자가 읽기 전용(`--mode plan`) 상태에서 스스로 `pytest` 셸 명령을 실행하려다 내부적으로 차단됐습니다. 그런데 `agy`는 오류 대신 `status="SUCCESS"`에 본문은 빈 문자열, `denied_actions` 필드만 채운 채 종료해 버렸습니다. 오케스트레이터는 이를 "검토 AI가 JSON 형식을 못 지켰다"고 오해해 불합격(`passed=False`) 처리했습니다.
+- **무엇을 고쳤는가 (`64806c8`):** 세 겹으로 막았습니다.
+  1. `AgyCliRunner`가 `denied_actions`를 권한 거부(`permission_denials`)로 정확히 파싱하도록 보강(`agy_runner.py`).
+  2. 읽기 전용 검토 프롬프트에 "셸 명령 실행 금지, 파일 읽기만으로 판단"을 분명히 명시(`nodes.py`, `skills/cli-orchestra/SKILL.md`).
+  3. 검토 호출 시 `--json-schema`를 전달해 빈 응답이 조용히 통과되거나 깨지지 않게 강제.
+- **정량 결과:** 3차 실행에서 검토가 **단 한 번에 합격(`{"passed": True, "issues": []}`)**했고, 불필요한 재시도가 없어지며 전체 토큰이 **52,317 → 32,225(-38.4%)**로 크게 줄었습니다.
 
----
-
-## 3. 라이브 실행으로 발견해 코드에 반영한 교훈
-
-(코드 수정과 `SKILL.md` 패키지에 반영됨)
-
-1. **`acceptEdits`만으로는 `Bash`가 열리지 않습니다.**
-   - `permission_gate`가 권한 모드를 `acceptEdits`로 넓혀도 Claude Code는 `Bash`를 계속 차단해 승인 카드가 반복됐습니다.
-   - 승인된 `tool_name`을 `--allowedTools`로 함께 전달하자 반복 거부 루프가 사라졌습니다 (`permission_request` 4회 → 2회 → Run #3에서 사람 개입 3회).
-2. **`agy --mode plan`은 셸 실행을 시도하면 조용히 빈 응답으로 끝납니다.**
-   - `status="SUCCESS"`, 빈 `response`, 채워진 `denied_actions`로 종료되어 "JSON 해석 실패"처럼 보였습니다.
-   - 읽기 전용 검토자에게 셸 명령 금지를 명시하고, `--json-schema`를 전달하며, `AgyCliRunner`가 `denied_actions`를 `permission_denials`로 파싱하도록 하자 완전히 해결됐습니다.
-3. **같은 단계 재시도는 세션을 재사용하고, CLI를 바꾸면 반드시 비웁니다.**
-   - 같은 단계의 `--resume`(`stage_sessions`), `--safe-mode`, `--tools Read,Glob,Grep` 조합이 토큰 비용을 제한합니다.
-   - `fallback_gate`에서 CLI를 전환할 때는 `role_models[stage]`와 `stage_sessions[stage]`를 모두 지워야 합니다. 그렇지 않으면 `claude`의 모델명과 세션 ID가 `agy`로 넘어갑니다.
+### 문제 ③: 같은 단계 재시도 캐시 + 대체 CLI 전환 시 잔류 정보 차단 (사전 반영, `548b9b5`)
+- **왜 고쳤는가:** 같은 CLI로 재시도할 때 매번 새 세션을 열면 문맥을 처음부터 다시 읽어 토큰이 낭비되고, 반대로 한도 초과로 CLI를 바꿀 때 이전 CLI의 모델명(`sonnet`)과 세션 ID가 남으면 새 CLI가 오류를 냅니다.
+- **무엇을 고쳤는가:** 같은 단계 재시도는 `--resume`(`stage_sessions`)으로 캐시를 재사용하고, `fallback_gate`에서 CLI를 바꿀 때는 `role_models[stage]`와 `stage_sessions[stage]`를 반드시 비우도록 고정했습니다(`nodes.py`, 단위 테스트 검증 완료).
 
 ---
 
-## 4. 자동 테스트 상태 (수정 후)
+## 3. 정량 비교 표 (1차 vs 2차 vs 3차 실측)
 
-| 명령 | 결과 |
-| :--- | :--- |
-| `ruff check .` | 통과 (문제 0건) |
-| `pytest -q -m "not live"` | 78 passed, 1 deselected |
+| 측정 항목 | 1차 실행 (수정 전) | 2차 실행 (`--allowedTools` + `--json-schema`) | 3차 실행 (`denied_actions` 파싱 + 읽기 전용 셸 금지) | 1차 대비 개선 |
+| :--- | :---: | :---: | :---: | :---: |
+| **최종 상태** | `accepted_with_issues` (이슈 남음) | `accepted_with_issues` (이슈 남음) | **`completed` (완주)** | **실패 → 성공** |
+| **검토 판정** | 불합격 (JSON 해석 실패 2회) | 빈 응답 | **합격 (`issues: []`)** | **완전 합격** |
+| **전체 토큰 사용량** | 52,317 | 51,349 | **32,225** | **-38.4% (-20,092)** |
+| **사람 개입 횟수** | 6회 | 4회 | **3회** | **-50% (-3회)** |
+| **권한 반복 요청 (`Bash`)** | 4회 반복 | 2회 | **반복 루프 해소** | 승인 피로 제거 |
+| **총 CLI 소요 시간** | 83.7초 (`83,682 ms`) | 95.0초 (`95,049 ms`) | **84.2초 (`84,161 ms`)** | 시간 유지, 품질·비용 개선 |
+| **단계 전달서 압축** | — | — | 원문 4,482자 → **2,942자** | **34.4% 압축** |
+| **과거 실수 노트 적중** | — | — | **1건 적중** (`troubleshooting_hits=1`) | 실수 재발 방지 |
+| **생성 코드 테스트 (`pytest`)** | 통과 (종료 코드 `0`) | — | **2 passed in 0.02s** (종료 코드 `0`) | 기능 정확성 확인 |
+
+- 3차 완주 직후 임시 저장소의 `.ai_workspace/`에 `status.md`, `context_summary.md`, `acceptance_criteria.md`, `adr/0001-*.md`가 실제로 생성·기록된 것도 직접 확인했습니다.
+- **소요 시간 해석:** 전체 시간은 3회 모두 83~95초대로 비슷했습니다. 이번 개선의 효과는 "속도 단축"이 아니라 **반복 실패를 없애 토큰(-38.4%) · 사람 개입(-50%) · 최종 합격률**을 끌어올린 데 있습니다.
+
+---
+
+## 4. 수정 후 자동 검증 근거 (현행 기준)
+
+| 검증 명령 | 결과 | 비고 |
+| :--- | :--- | :--- |
+| `ruff check .` | **통과 (문제 0건)** | 코드 스타일 · 문법 점검 |
+| `pytest -q -m "not live"` | **80 passed, 1 deselected** | 이슈 `#16` 당시 78개 통과 → 빈 합격 기준 보호 테스트(`4ea38ff`) 추가 후 80개 통과 |
+
+---
+
+## 5. 솔직한 측정 범위와 한계
+- 위 수치는 작은 기능 추가 과제(`multiply` + 테스트) 1종을 3회 반복 실행한 실측 결과입니다.
+- 파일 수십 개를 동시에 건드리는 대형 저장소에서의 토큰 절감 폭은 아직 별도 측정하지 않았습니다.

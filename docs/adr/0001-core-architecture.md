@@ -1,6 +1,6 @@
 # ADR-0001: 로컬 월정액 CLI 기반 멀티 AI 오케스트레이션 아키텍처
 
-- **상태:** 확정 (Accepted)
+- **상태:** 부분 갱신 (Accepted → [ADR-0004](0004-skill-pivot-and-hub-architecture.md) · [ADR-0006](0006-reliability-session-diet-and-demo-mode.md)에서 배포 형태·단일 기록자 보완)
 - **작성일:** 2026-12-10
 
 ## 배경 (왜 이 결정이 필요한가)

@@ -1,49 +1,227 @@
 # cli-orchestra
 
-`cli-orchestra`는 추가 API 결제 없이, 이미 구독 중인 여러 로컬 AI 도구에 조사·기획·구현·검토 역할을 나눠 맡겨 협업시키는 작업 지휘 도구입니다.
-AI끼리 산만하게 대화하는 대신 프로젝트 안의 마크다운 공유 작업판 한 곳을 중심으로 압축된 전달서만 주고받으며, 기획 승인·권한 확인·사용량 한도 전환 같은 핵심 순간에만 사람이 개입하도록 설계했습니다.
-복잡한 설치 없이 쓰던 AI 에이전트에 바로 꽂아 쓰는 가벼운 스킬로 즉시 시작하고, 더 정밀한 자동화가 필요할 때만 오픈소스 Python 엔진으로 확장할 수 있습니다.
+> **English** | [한국어](README.ko.md)
 
-- **(a) 멀티 AI 오케스트레이션 스킬 (`skill/cli-orchestra/SKILL.md`):** `agentskills.io` 호환, 의존성 0개 마크다운 패키지 (6개 파일, `SKILL.md` 152줄, MIT 라이선스, 드라이런 2종 및 보안·위생 검사 통과).
-- **(b) Python 로컬 오케스트레이션 백엔드 (Stage 0~4 완료):** `ruff` 0건, 라이브 CLI 호출 제외 자동화 테스트 **78개 통과**, 실제 `claude`(2.1.337) + `agy`(1.5.25) 5단계 파이프라인 완주 검증 완료 (`status=completed`, 검토 합격, 1차 대비 토큰 **-38.4%**, 사람 개입 **-50%**, 전달서 **34.4% 압축**).
+**Stop copy-pasting between AI windows. Let the AI CLIs you already pay for work together as a disciplined team — with zero extra API billing.**
 
-## 왜 만들었는가
-- 월정액 AI를 쓰면서 여러 세션을 오가며 사람이 직접 복사·붙여넣기로 대화를 중계하면 시간도 오래 걸리고, 맥락을 매번 다시 설명하느라 사용량도 낭비됩니다.
-- 별도 API 키 이중 결제 없이 로컬 공식 CLI만으로 AI끼리 역할을 나눠 협업하게 하는 것이 목표입니다.
+`cli-orchestra` splits multi-step coding work into four clear roles — **Researcher, Planner, Builder, and Reviewer** — coordinated through a tiny Markdown workspace (`.ai_workspace/`) inside your project. Instead of dumping long chat transcripts across sessions, each AI passes a short, structured handoff, and only pauses to ask you when it actually matters (plan approval, extra permissions, or hitting a quota limit).
 
-## 현재 구현 상태
-- **스킬 (Stage 4 완료):** `skill/cli-orchestra/`에 `SKILL.md`(152줄) + `LICENSE` + `references/` 4개 문서, 총 6개 파일. 실행 스크립트와 의존성은 없습니다. 드라이런 2종과 보안·위생 검사를 통과했습니다.
-- **백엔드 (Stage 0~4 완료):** `ruff` 0건, 라이브 CLI 호출을 제외한 자동화 테스트 **78개 통과**.
-  - `claude` · `agy` 비대화형 러너, LangGraph 12노드 파이프라인(체크포인트 · 일시정지 · 재개), 4단계 자율 모드(`request_review` / `default` / `auto` / `turbo`), FastAPI + SSE 서버
-  - 실제 `claude`(2.1.337) + `agy`(1.5.25) 5단계 라이브 완주 검증: `status=completed`, 검토 합격, 1차 대비 토큰 **-38.4%**(52,317 → 32,225), 사람 개입 **-50%**(6회 → 3회), 전달서 **34.4% 압축**(4,482 → 2,942자). 자세한 내용은 [라이브 E2E 검증 보고서](docs/research/02-live-e2e-verification.md)를 참고하세요.
-  - 파이프라인은 Python `MemoryStore`(단일 기록자)로 직접 기억을 기록합니다. `mcp_server/`는 독립 실행형 stdio MCP 서버로 구현되어 단위 테스트까지 마쳤습니다.
-- **알려진 한계:** `claude` · `agy` 외 제3 CLI는 어댑터 템플릿만 제공하며 실측 검증하지 않았습니다.
-- **웹 대시보드 UI:** 보류(`Later`, 개인 확장)
+Start in 30 seconds by dropping a zero-dependency **Agent Skill** into Claude Code, Antigravity, Codex, or Cursor. Whenever you want stricter code-enforced state machines and restartable checkpoints, plug into the optional **Python backend**.
 
-## 설계 방향 (ADR-0004)
-- 워크플로를 4개 역할 슬롯(조사자 · 기획자 · 구현자 · 검토자)으로 두고, `claude`·`agy`는 실측 검증 어댑터로 제공하며 다른 CLI로 교체할 수 있게 설계합니다.
-- 3개 이상의 AI로 확장할 때는 1:1 대화 대신 프로젝트 내 `.ai_workspace/`를 중앙 칠판으로 쓰고, 호스트 지휘자 1명만 기록합니다. 이 구조는 스킬 문서(`references/hub-and-memory.md`)로 규약화되어 있으며, 3개 이상 AI의 실제 협업 검증은 5단계 작업입니다.
+| Zero Extra API Cost | -38.4% Tokens | -50% Human Handoffs | 80 Automated Tests |
+| :---: | :---: | :---: | :---: |
+| Uses your existing CLI subscriptions | Live `claude` + `agy` E2E run | 6 pauses → 3 pauses | `ruff` 0 issues, MIT |
 
-## 프로젝트 문서
-- [에이전트 스킬 패키지 (SKILL.md)](skill/cli-orchestra/SKILL.md)
-- [실제 CLI 라이브 E2E 검증 보고서](docs/research/02-live-e2e-verification.md)
-- [포트폴리오 케이스 스터디: 설계 고민과 성과 수치](docs/portfolio-case-study.md)
-- [설계 청사진](docs/design-blueprint.md)
-- [1차 상세 아키텍처 (v1)](docs/architecture-v1.md)
-- [기술 근거 조사 및 실측 보고서](docs/research/01-technical-evidence.md)
-- [ADR-0001: 핵심 아키텍처 결정 기록](docs/adr/0001-core-architecture.md)
-- [ADR-0002: 개인용 Gemini CLI 지원 종료에 따른 agy 전환](docs/adr/0002-gemini-cli-to-agy.md)
-- [ADR-0003: MCP 기억 서버 주입 방식 (agy 전역 등록 + claude strict)](docs/adr/0003-agy-mcp-registration.md)
-- [ADR-0004: 범용 멀티 AI 스킬(SKILL.md) 피벗 및 중앙 거점(Hub) 협업 구조](docs/adr/0004-skill-pivot-and-hub-architecture.md)
+---
 
-## 개발 로드맵
-- [x] **0단계:** 문제 정의, 설계 인터뷰, 초기 청사진 및 ADR-0001 작성
-- [x] **1단계 (CLI 러너 & MCP 서버):** `claude` · `agy` 비대화형 러너(stream-json)와 로컬 MCP 기억 서버 구현
-- [x] **2단계 (LangGraph 파이프라인):** 12노드 파이프라인, FakeRunner, GitHub Actions CI
-- [x] **3단계 (FastAPI 서버):** SSE 스트리밍, 4단계 자율 모드, 확장 API
-- [x] **4단계 (스킬 Pivot):** `agentskills.io` 호환 `SKILL.md` + `references/` 패키지, 실제 `claude` + `agy` 5단계 라이브 검증
-- [ ] **Later:** 로컬 웹 대시보드 (개인 확장)
-- [ ] **5단계 (고급 협업 확장):** 역할 슬롯 어댑터 교체, 3개 이상 AI 중앙 칠판(`.ai_workspace/`) 협업
+## Why `cli-orchestra`?
 
-## 라이선스
+Most multi-agent frameworks expect pay-as-you-go API keys, which means paying twice if you already subscribe to Claude or Google AI Pro. Doing it by hand across browser tabs or terminal windows works, until you spend half your time re-explaining context and burning your 5-hour quota.
+
+| Doing it by hand | With `cli-orchestra` |
+| :--- | :--- |
+| Copy-paste answers back and forth between AI sessions | One Conductor coordinates every role through `.ai_workspace/` |
+| Re-explain the goal and constraints every time you switch tools | Compact 4-part handoff (≤ 1,500 chars) carries only what matters |
+| The same AI writes code and rubber-stamps its own work | Cross-model review checks every approved acceptance criterion 1:1 |
+| Hitting a 5-hour quota limit derails your session | Saves state on disk and offers a clean handoff to another CLI |
+| Decisions get buried in chat history | Decisions (`adr/`), criteria, and past pitfalls stay as readable Markdown |
+
+---
+
+## How It Works
+
+```mermaid
+flowchart LR
+    Req["Your Request"] --> R["1. Research<br/>(read-only)"]
+    R --> P["2. Plan<br/>(read-only)"]
+    P --> G{"Plan Gate<br/>Approve / Revise"}
+    G -- "Revise" --> P
+    G -- "Approve" --> B["3. Build<br/>(scoped write)"]
+    B --> V["4. Review<br/>(read-only, other model)"]
+    V -- "Issues found" --> B
+    V -- "Passed" --> F["5. Finalize<br/>Update notes & summary"]
+```
+
+### 4 Pluggable Role Slots
+
+You can plug in 2, 3, or 4 CLIs — or run all four roles sequentially inside a single agent with strict read/write boundaries.
+
+| Role | Access | Job | Verified Reference Pairing |
+| :--- | :--- | :--- | :--- |
+| **Researcher** | Read-only | Gather codebase facts and check past troubleshooting notes | `agy` (Antigravity CLI) |
+| **Planner** | Read-only | Draft a "why"-first plan, alternatives, acceptance criteria, and ADR | `claude` (Claude Code) |
+| **Builder** | Scoped write | Implement strictly what was approved in the plan | `claude` (Claude Code) |
+| **Reviewer** | Read-only | Verify every acceptance criterion against actual code (never the same model if possible) | `agy` (Antigravity CLI) |
+
+### What Lives in `.ai_workspace/`
+
+Instead of messy peer-to-peer AI chatter (`N(N-1)/2` channels), only the Conductor writes to a small shared folder in your project:
+
+```markdown
+# .ai_workspace/board.md (example)
+
+| ID  | Role       | Assigned CLI | Owned Files                 | Depends On | Status      |
+|-----|------------|--------------|-----------------------------|------------|-------------|
+| T01 | researcher | agy          | (read-only)                 | -          | done        |
+| T02 | planner    | claude       | (read-only)                 | T01        | done        |
+| T03 | builder    | claude       | src/auth/**, tests/auth/**  | T02        | in_progress |
+| T04 | reviewer   | agy          | (read-only)                 | T03        | blocked     |
+```
+
+Alongside `board.md`, the hub keeps `status.md`, `context_summary.md`, `acceptance_criteria.md`, and `adr/NNNN-*.md` — plain Markdown files you can read or edit anytime (including in Obsidian).
+
+### What You Actually See (Structured Choices & Numbers)
+
+When `cli-orchestra` pauses for your input or finishes a run, it does not dump a wall of text. You get a **structured decision card** so you can compare options and pick in seconds, followed by a **quantitative report** at the end.
+
+**1) At the Plan Gate — compare options and pick:**
+```text
+[Plan Approval]
+- Summary: Add a login rate limiter so repeated failures are temporarily blocked.
+- Why: Stops brute-force attempts without introducing new infrastructure.
+- Alternatives:
+  | Option              | Pros                           | Cons                                    |
+  | In-process counter  | Zero new dependencies, simple  | Resets on restart, single-instance only |
+  | Redis rate limiter  | Persistent, multi-instance     | Extra service to deploy and secure      |
+- Acceptance criteria:
+  1. 6th failed login within 10 min returns HTTP 429
+  2. Successful login resets the counter
+  3. Unit tests cover both cases and pass
+- Your choice: [Approve & Build] / [Revise with feedback] / [Cancel]
+```
+
+**2) At Completion — review real numbers:**
+```text
+[Result: Completed · Review Passed]
+- CLI duration: 84,161 ms   | Tokens: 32,225
+- Human pauses: 3           | Past pitfall notes matched: 1
+- Handoff compaction: 4,482 chars → 2,942 chars (-34.4%)
+```
+
+---
+
+## Quick Start
+
+### Option A: Agent Skill (Recommended — 30 seconds, zero dependencies)
+
+The skill is pure Markdown (6 files, `SKILL.md` 173 lines, no scripts, no database, `agentskills.io` compatible).
+
+1. **Copy the skill folder** into your agent's skills directory (for example `~/.claude/skills/` or `~/.agents/skills/`):
+   ```bash
+   cp -r skills/cli-orchestra ~/.claude/skills/cli-orchestra
+   ```
+   *(PowerShell)*
+   ```powershell
+   Copy-Item -Recurse skills\cli-orchestra "$env:USERPROFILE\.claude\skills\cli-orchestra"
+   ```
+2. **Start a new agent chat** and paste a prompt:
+   ```text
+   Run this task with the cli-orchestra skill in default mode.
+   Request: Add a rate limiter to the login endpoint with unit tests.
+   Show me the plan and acceptance criteria first before touching any files.
+   ```
+
+> New to terminals or coding tools? Check the plain-language walkthrough: [Non-Developer Guide (Korean)](docs/guides/non-developer-guide.md).
+
+---
+
+### Option B: Optional Python Backend (Deterministic Engine + No-Subscription Demo)
+
+Want code-enforced checkpoints, restart recovery, SSE streaming, or a local demo without any AI subscription? Run the optional Python engine (Python 3.12+).
+
+```bash
+pip install -e ".[dev]"
+
+# Run the automated test suite (no real CLI calls)
+pytest -q -m "not live"
+
+# Start the local API server (127.0.0.1 only, opens Swagger docs with a one-time token)
+python -m backend.app
+```
+
+**Try it without any CLI subscription (`FakeRunner` demo mode):**
+Set `CLI_ORCHESTRA_FAKE=1` (or pass `"fake": true` to `POST /runs`) to replay the entire 5-stage pipeline, approval gates, and rollback flow deterministically.
+
+---
+
+## 4 Autonomy Modes & Built-In Guardrails
+
+Pick how closely you want to supervise each run. If you don't specify one, `default` is used.
+
+| Mode | Planned Pauses | Best For |
+| :--- | :--- | :--- |
+| `request_review` | **4 pauses** — after research, plan, build, and before finalize | First-time runs or high-stakes changes |
+| `default` *(recommended)* | **1 pause** — Plan Gate only | Everyday feature work |
+| `auto` | **0 planned pauses** — still writes acceptance criteria & ADR | Routine tasks you trust |
+| `turbo` | `auto` + auto-edit permissions on `claude` build *(best-effort, `claude` only)* | Fast isolated experiments (not recommended for sensitive repos) |
+
+**Safety guardrails that stay on in every mode:**
+- **Never commits or pushes on its own:** `git commit`, `git push`, `git merge`, and PR creation are blocked unless you explicitly ask in chat (and `turbo` adds `--disallowedTools` git-write blocks plus post-build `HEAD` detection).
+- **Empty plan protection:** Even in `auto`/`turbo`, if a plan has no verifiable acceptance criteria, the backend pauses and asks you instead of blindly coding.
+- **Pre-build Git snapshot:** Captures your repo state before any code changes so you can inspect diffs or roll back selectively (newly created untracked files are never auto-deleted).
+- **Clean quota fallback:** On rate-limit, auth, or timeout errors, state is saved to disk, stale `--model` and `session_id` values are cleared, and you approve before switching to another CLI (max 2 switches).
+
+---
+
+## Measured Results (What We Actually Ran)
+
+We didn't rely on mocked tests alone. We ran two real-world verifications:
+
+1. **Live 2-CLI 5-stage run (`claude` 2.1.337 + `agy` 1.5.25, `default` mode):** In an isolated Git repo (`calc.py` + `test_calc.py`), we asked `cli-orchestra` to add a `multiply(a, b)` function with unit tests (`test_multiply`). Running it live exposed two real CLI bugs (a `Bash` permission loop and a silent empty response in `agy` read-only mode). Fixing both cut tokens by **38.4%** and human pauses by **50%**:
+
+| Metric | Before Fixes (Run #1) | After Fixes (Run #3) | Impact |
+| :--- | :---: | :---: | :---: |
+| Final verdict | Failed review (`accepted_with_issues`) | **Completed · Review passed** (`pytest` 2/2) | Full 5-stage pass |
+| Total tokens | 52,317 | **32,225** | **-38.4%** |
+| Human pauses | 6 | **3** | **-50%** |
+| Handoff compaction | — | 4,482 → **2,942 chars** | **34.4% smaller** |
+| Past pitfall reuse | — | **1 troubleshooting note matched** | Prevented repeat issue |
+
+2. **All 4 autonomy modes live benchmark (`claude` 2.1.337 + `agy` 1.5.28, same task):** Every mode passed all 5 stages, passed cross-model review on the first try, passed independent `pytest` (`2/2`), kept `git HEAD` untouched (zero accidental commits), and compressed handoffs by **37.8–41.6%**:
+
+| Mode | Human Pauses (Gates + Perms) | Wall Time (CLI Sum) | Tokens | Handoff Compaction | Verdict & Git Safety |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `request_review` | **6** (4 + 2) | 90.4s (71.8s) | 27,737 | 39.4% | Passed · 0 commits |
+| `default` *(recommended)* | **3** (1 + 2) | 101.8s (83.3s) | **22,615** | **41.6%** | Passed · 0 commits |
+| `auto` | **2** (0 + 2) | 108.7s (83.8s) | 33,330 | 37.8% | Passed · 0 commits |
+| `turbo` | **0** (0 + 0) | **75.7s** (58.8s) | 37,925 | 39.4% | Passed · 0 commits |
+
+3. **Skill dry-runs & automated suite:** Tested 2 scenarios against the Markdown skill (`3-CLI` role split with `agy` + `claude` + `codex` in 11.6s, and an HTTP 429 quota-limit switch clearing stale model/session in 7.8s), plus **80 automated tests passing**, `ruff` 0 issues, and `17.5KB` zero-dependency ZIP (`SKILL.md` 173 lines, 0 security findings).
+
+*Scope note: The live benchmarks are from isolated runs of a small coding task. Full step-by-step evidence is in [02 Live E2E](docs/research/02-live-e2e-verification.md), [03 Skill Dry-Run](docs/research/03-skill-dry-run.md), and [04 4-Mode Benchmark](docs/research/04-autonomy-modes-benchmark.md).*
+
+---
+
+## Documentation Map
+
+Pick where to start based on what you need:
+
+| If you want to... | Read this |
+| :--- | :--- |
+| **Use the skill right away** | [skills/cli-orchestra/SKILL.md](skills/cli-orchestra/SKILL.md) (and `references/` inside) |
+| **Follow a beginner-friendly guide (Korean)** | [docs/guides/non-developer-guide.md](docs/guides/non-developer-guide.md) |
+| **Understand the current architecture & APIs** | [docs/architecture.md](docs/architecture.md) |
+| **See every design decision & why we made it** | [Decision Records Index (ADR 0001–0007)](docs/adr/README.md) |
+| **Read the full engineering case study** | [docs/portfolio-case-study.md](docs/portfolio-case-study.md) |
+| **Check raw benchmarks & verification logs** | [01 Technical Evidence](docs/research/01-technical-evidence.md) · [02 Live E2E](docs/research/02-live-e2e-verification.md) · [03 Skill Dry-Run](docs/research/03-skill-dry-run.md) · [04 4-Mode Benchmark](docs/research/04-autonomy-modes-benchmark.md) |
+| **Browse early design drafts (archived)** | [docs/archive/](docs/archive/design-blueprint.md) |
+
+---
+
+## Honest Limits & Roadmap
+
+- **Verified CLIs:** Only `claude` and `agy` are live-tested. Other CLIs (`codex`, custom CLIs) have a pluggable adapter contract and template in `skills/cli-orchestra/references/cli-adapters.md`, but are not yet live-verified.
+- **Single-writer memory vs. MCP:** The pipeline writes directly through a single-writer Python `MemoryStore` for consistency. The standalone stdio MCP server (`mcp_server/`) is implemented and unit-tested as an optional add-on.
+- **No web UI (yet):** A local web dashboard is intentionally deferred (`Later`) in favor of zero-install chat-native usage.
+
+**Progress:**
+- [x] **Stage 0–3:** CLI adapters (`claude`, `agy`, `FakeRunner`), standalone MCP memory server, 12-node LangGraph pipeline, FastAPI + SSE server, 4-tier autonomy, GitHub Actions CI
+- [x] **Stage 4:** Zero-dependency Agent Skill (`skills/cli-orchestra/`), live 2-CLI E2E verification, dry-run & security audit
+- [ ] **Stage 5:** Live-verify 3+ CLI hub collaboration (e.g., adding `codex`), role-team & critique modes
+- [ ] **Later:** Optional local web dashboard UI
+
+---
+
+## License
+
 [MIT License](LICENSE)

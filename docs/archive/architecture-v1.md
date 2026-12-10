@@ -1,9 +1,9 @@
 # cli-orchestra 1차 상세 아키텍처 및 단계별 구현 계획 (v1)
 
-> **안내:** 이 문서는 초기 웹 대시보드 중심 설계 기록입니다. 스킬(`SKILL.md`) 피벗과 중앙 칠판 협업 구조, 최신 구현 현황은 [ADR-0004](adr/0004-skill-pivot-and-hub-architecture.md)와 [README](../README.md)를 참고하세요.
+> **보관 안내:** 이 문서는 초기 웹 대시보드 중심의 1차 설계 기록입니다. 실제 구현을 반영한 최신 문서는 [현행 아키텍처](../architecture.md), [ADR 목차](../adr/README.md), [README](../../README.ko.md)를 참고하세요.
 
 - **작성일:** 2026-12-10
-- **기반 문서:** [design-blueprint.md](design-blueprint.md), [ADR-0001](adr/0001-core-architecture.md), [01-technical-evidence.md](research/01-technical-evidence.md)
+- **기반 문서:** [design-blueprint.md](design-blueprint.md), [ADR-0001](../adr/0001-core-architecture.md), [01-technical-evidence.md](../research/01-technical-evidence.md)
 
 ---
 
@@ -150,7 +150,7 @@ flowchart TD
 - **import 부작용 제거:** `create_server()`는 `__main__`에서만 호출한다(`python -m mcp_server.server`).
 - **SQLite:** 모든 연결을 `contextlib.closing`으로 닫는다. Windows에서 DB 파일 잠금이 남지 않는다.
 - **재색인:** 마크다운이 원본이다. 서버를 시작할 때 `reindex_troubleshooting()`이 실수 노트 폴더를 다시 읽어 색인을 재구성하므로, Obsidian 등에서 고치거나 지운 내용이 반영된다.
-- **MCP 주입:** `claude`는 `--mcp-config … --strict-mcp-config`, `agy`는 전역 1회 등록([ADR-0003](adr/0003-agy-mcp-registration.md)).
+- **MCP 주입:** `claude`는 `--mcp-config … --strict-mcp-config`, `agy`는 전역 1회 등록([ADR-0003](../adr/0003-agy-mcp-registration.md)).
 
 ---
 
