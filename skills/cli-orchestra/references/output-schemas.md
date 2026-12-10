@@ -132,3 +132,50 @@ in each `##` heading, and uses the first `# ` line as the title. Keep those four
 English, in the four headings and notes stay re-indexable if the optional MCP server is
 enabled later. Do not put a second keyword in a heading (for example "Fix and Prevention"),
 because only the first match is used.
+
+## User-Facing Gate & Final Report Templates
+
+Use these structured templates whenever communicating with the user so choices are effortless
+to compare and outcomes are backed by real numbers.
+
+### Plan Gate Decision Card
+
+```markdown
+### Plan Approval Needed
+- **Summary:** <1-2 plain sentences>
+- **Why this approach:** <1-2 sentences>
+
+| Option | Pros | Cons |
+| :--- | :--- | :--- |
+| **<Option A> (Recommended)** | <key benefit> | <trade-off> |
+| <Option B> | <key benefit> | <trade-off> |
+
+**Acceptance criteria (pass/fail):**
+1. <verifiable check 1>
+2. <verifiable check 2>
+
+**Reply with one choice:** `approve` (start build) · `revise: <feedback>` · `cancel`
+```
+
+### Final Quantitative Report
+
+```markdown
+### Run Summary: <Completed | Accepted with issues | Rolled back | Aborted>
+- **Outcome:** <1-line result and review verdict>
+- **Changed files:** <file list, or "none">
+
+| Metric | Observed Value |
+| :--- | :--- |
+| Active mode & roles | <e.g., default · agy(research/review) + claude(plan/build)> |
+| Human pauses | <count> |
+| Review loops | <count> (verdict: <passed/failed>) |
+| Troubleshooting notes matched | <count> |
+| Handoff compaction | <raw chars -> compacted chars, or N/A> |
+| Delegated CLI time / tokens | <sum from CLI JSON output, or N/A in single-agent mode> |
+
+- **Caveats / unresolved:** <items, or "none">
+- **Next step:** Reply `commit` to stage/commit, or tell me what to adjust next.
+```
+
+Reporting rule: never estimate or invent token counts or durations. Report only values directly
+observed or returned by delegated CLI output; write `N/A` if a metric was not produced.

@@ -91,8 +91,10 @@ explicitly tells you to in chat. Tell delegated builders the same thing in their
 1. Produce a "why"-first plan: summary, why, alternatives with pros and cons, verifiable
    acceptance criteria, and an ADR draft. Schemas: `references/output-schemas.md`.
 2. **Plan Gate** (`default`, `request_review`, plus `auto`/`turbo` whenever acceptance criteria
-   are empty): present the plan. The user may approve, revise (loop back to planning with their
-   feedback), or cancel.
+   are empty): present the plan as a **structured decision card** (1-line summary, why, a
+   pros/cons comparison table of alternatives with the recommended option marked, verifiable
+   acceptance criteria, and explicit choices: `approve`, `revise`, or `cancel`). Template:
+   `references/output-schemas.md`.
 3. On approval, including implicit approval in `auto` and `turbo`:
    - write `acceptance_criteria.md` and `adr/NNNN-<slug>.md`, and update `board.md`;
    - record a pre-build snapshot with read-only commands: `git rev-parse HEAD` and
@@ -126,8 +128,21 @@ explicitly tells you to in chat. Tell delegated builders the same thing in their
 2. If a real pitfall was solved, optionally record a 4-section troubleshooting note
    (Symptom, Root Cause, Fix, Prevention) in the troubleshooting vault
    (`memory_vault/troubleshooting/`), titled so Stage 1 can find it by `Title`.
-3. Report a short summary: what changed, review verdict, anything unresolved. Ask what the
-   user wants next (for example, whether to commit).
+3. Report a **structured final summary** using the template in `references/output-schemas.md`:
+   - **Verdict & changes:** 1-line outcome, review verdict, and list of changed files.
+   - **Quantitative metrics table:** report observed counts (human pauses, review loops,
+     troubleshooting hits, handoff char counts/compaction, plus CLI duration/tokens whenever
+     returned by delegated CLIs). Never fabricate unavailable numbers; mark them `N/A`.
+   - **Caveats & next choices:** anything unresolved, plus explicit next actions (for example,
+     whether to commit).
+
+### User-Facing Gate Rule (applies to every pause)
+Never dump raw logs or unstructured walls of text when asking the user to decide. Every gate
+(`research`, `plan`, `permission`, `review_limit`, `cli_fallback`, `final`) must state:
+1. Why the workflow paused (1 sentence).
+2. A concise comparison table of options (pros/cons, recommended option marked) whenever
+   trade-offs exist.
+3. Short, unambiguous reply keywords (for example `approve` / `revise` / `cancel`).
 
 ## 5. Token, Context & Quota-Fallback Discipline
 
@@ -154,5 +169,5 @@ explicitly tells you to in chat. Tell delegated builders the same thing in their
 |-----------------------------------|-------------------------------------------------------------------|
 | `references/cli-adapters.md`      | CLI flags, the adapter contract, error phrases, fallback checklist |
 | `references/hub-and-memory.md`    | Hub layout, `board.md` template, handoff template, budgets        |
-| `references/output-schemas.md`    | Plan and review JSON, ADR and troubleshooting note templates      |
+| `references/output-schemas.md`    | Plan/review JSON, user gate/report templates, ADR & pitfall templates |
 | `references/optional-backend.md`  | The optional Python backend (nothing here requires it)            |
