@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+*.egg-info/
+
+# Node / Frontend
+node_modules/
+.next/
+out/
+.vite/
+*.tsbuildinfo
+
+# Local secrets & environment
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# Local runtime state & private memory
+*.db
+*.sqlite
+*.sqlite3
+.ai_workspace/
+memory_vault/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
