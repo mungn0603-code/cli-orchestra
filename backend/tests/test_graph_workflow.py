@@ -363,6 +363,24 @@ async def test_approval_modes_route_through_their_gates(
     assert runners["claude"].calls == ["plan", "build"]
 
 
+@pytest.mark.parametrize("mode", ["auto", "turbo"])
+async def test_auto_and_turbo_pause_at_plan_gate_when_acceptance_criteria_empty(
+    tmp_path: Path, store: MemoryStore, project: Path, mode: str
+) -> None:
+    # Prose without a JSON object parses to acceptance_criteria == [].
+    runners = _runners(claude={"plan": FakeResponse(text="산문으로만 쓴 기획")})
+    async with _saver(tmp_path) as saver:
+        graph = build_workflow(runners.__getitem__, store, saver)
+        out = await graph.ainvoke(_start(project, mode, approval_mode=mode), _cfg(mode))
+        card = _card(out)
+        snapshot = await graph.aget_state(_cfg(mode))
+
+    assert card["type"] == "plan_approval"
+    assert card["acceptance_criteria"] == []
+    assert snapshot.next == ("plan_gate",)
+    assert runners["claude"].calls == ["plan"]  # build never started
+
+
 def test_initial_state_rejects_unknown_approval_mode(project: Path) -> None:
     with pytest.raises(ValueError):
         _start(project, "x", approval_mode="gate")

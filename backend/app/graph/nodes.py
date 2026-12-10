@@ -578,7 +578,9 @@ class OrchestraNodes:
     ) -> Command[Literal["build", "plan", "plan_gate", "finalize"]]:
         plan = state["plan_doc"]
         metrics = add_metrics(state.get("metrics"))
-        if state.get("approval_mode") in AUTO_PLAN_MODES:
+        # Auto-approve only a plan that has acceptance criteria; an empty list (e.g. the plan
+        # JSON failed to parse) falls through to the human gate instead of building blind.
+        if state.get("approval_mode") in AUTO_PLAN_MODES and plan.get("acceptance_criteria"):
             action, payload = "approve", {}  # no human involved: interventions stay unchanged
         else:
             answer = interrupt(
@@ -728,8 +730,7 @@ class OrchestraNodes:
         update: dict[str, Any] = {"permission_denials": [], "metrics": metrics}
         if action == "reject":
             return Command(goto="review", update=update)
-        # ponytail: approval widens the build to accept_edits; per-tool allow lists need an
-        # allowed_tools field in RunOptions (claude --allowedTools) — add in Stage 4+.
+        # Approval widens build to accept_edits; build() passes approved tools via --allowedTools.
         update["build_permission_mode"] = PermissionMode.ACCEPT_EDITS.value
         update["approved_permissions"] = [*state.get("approved_permissions", []), *denials]
         return Command(goto="build", update=update)
