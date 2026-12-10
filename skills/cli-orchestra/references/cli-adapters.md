@@ -1,9 +1,33 @@
 # CLI Adapters
 
-Sources for everything marked **verified**: the reference runners
-(`claude_runner.py`, `agy_runner.py`, `base.py`) and `nodes.py` in the cli-orchestra
-repository (<https://github.com/mungn0603-code/cli-orchestra>). "Verified" means the flag appears in that code, not that it is guaranteed on
-every CLI version. Run `<cli> --help` locally before relying on any flag.
+Verification tiers used in this file (never assume flags without checking your local version):
+- **Live-verified:** Tested end-to-end in the reference runners (`claude_runner.py`, `agy_runner.py`,
+  `base.py`, `nodes.py`) at <https://github.com/mungn0603-code/cli-orchestra>.
+- **Local `--help`-verified:** Flags confirmed directly against an installed binary's `--help`,
+  not yet end-to-end tested in the reference backend.
+- **Docs-referenced:** Flags compiled from official CLI documentation; always run `<cli> --help`
+  once on the user's machine before the first invocation.
+
+## 0. Startup CLI Discovery (Stage 0 Preflight)
+
+Before proposing a Multi-CLI roster, check which supported CLIs exist on PATH (read-only):
+
+- **macOS / Linux (POSIX shell):**
+  ```sh
+  for c in claude agy codex gemini copilot opencode cursor-agent agent; do
+    command -v "$c" >/dev/null 2>&1 && printf "FOUND: %s -> %s\n" "$c" "$(command -v "$c")"
+  done
+  ```
+- **Windows (PowerShell):**
+  ```powershell
+  foreach ($c in @('claude','agy','codex','gemini','copilot','opencode','cursor-agent','agent')) {
+    $cmd = Get-Command $c -ErrorAction SilentlyContinue
+    if ($cmd) { Write-Output "FOUND: $c -> $($cmd.Source)" }
+  }
+  ```
+
+After the user chooses CLIs, run `<cli> --version` (and `<cli> --help` for any non-live-verified
+CLI) once before Stage 1 so flag mismatches fail early rather than mid-build.
 
 ## 1. Standard Pluggable Adapter Contract (Bring Your Own CLI)
 
@@ -121,12 +145,90 @@ The reference backend (v0.1.0) applies these guards: `AgyCliRunner` parses `deni
 commands in the read-only review prompt. When you orchestrate by hand, apply the same guards
 yourself.
 
-## 4. Unverified Community Adapter Templates (Codex CLI / Gemini CLI / Custom)
+## 4. Additional Supported CLI Adapters
 
-> **Unverified template - check `--help` on your local version before use.**
-> Nothing in this section has been tested by this project.
+> Run `<cli> --help` once on the user's machine before the first call in a session to confirm
+> flags for the installed version.
 
-Fill in one block per CLI. The workflow does not change; only this table does.
+### 4-A. GitHub Copilot CLI (`copilot`) — Local `--help`-verified
+
+| Capability | Verified flags |
+|------------|----------------|
+| Non-interactive | `copilot -p "<prompt>" --no-ask-user` |
+| Output capture | `--output-format json` (JSONL, one JSON object per line) or `-s` / `--silent` (plain text without stats) |
+| Read-only (`research`, `plan`, `review`) | `--mode plan --no-ask-user --disable-builtin-mcps` (optionally narrow with `--available-tools=...` or `--deny-tool=...`) |
+| Scoped-write (`build`) | Requires explicit tool permission in non-interactive mode: `--allow-tool=...` (preferred) or `--allow-all-tools` paired with `--deny-tool` for git write commands |
+| Resume / session | `-r <id>` / `--resume=<id>` or `--session-id <id>` |
+| Model / reasoning / context | `--model <name>`, `--effort <none|low|medium|high|xhigh|max>`, `--context <default|long_context>` |
+
+Example read-only invocation:
+```sh
+copilot -p "<handoff>" --mode plan --no-ask-user --disable-builtin-mcps --output-format json
+```
+
+### 4-B. OpenAI Codex CLI (`codex`) — Docs-referenced
+
+| Capability | Documented flags (confirm with `codex exec --help`) |
+|------------|-----------------------------------------------------|
+| Non-interactive | `codex exec "<prompt>"` (progress on stderr, final answer on stdout) |
+| Read-only (`research`, `plan`, `review`) | `--sandbox read-only` (or `-s read-only`) and `-a never` / `--ask-for-approval never` |
+| Scoped-write (`build`) | `--sandbox workspace-write` (or `-s workspace-write`) |
+| Output capture | `--json` (JSONL stream with `thread_id`), `-o <path>` (write final message to file), `--output-schema <schema.json>` |
+| Model / resume | `--model <name>` (confirm flag via `--help`); top-level session continuation uses `codex resume --last` (non-interactive `codex exec` normally runs fresh from a handoff) |
+
+Example read-only invocation:
+```sh
+codex exec --sandbox read-only -a never --json "<handoff>"
+```
+
+### 4-C. Google Gemini CLI (`gemini`) — Docs-referenced
+
+| Capability | Documented flags (confirm with `gemini --help`) |
+|------------|-------------------------------------------------|
+| Non-interactive | `gemini -p "<prompt>"` or pipe via stdin (`... | gemini --output-format json`) |
+| Read-only (`research`, `plan`, `review`) | `--approval-mode plan` |
+| Scoped-write (`build`) | `--approval-mode auto_edit` (auto-approves file edits) or `--approval-mode default` |
+| Output capture | `--output-format json` (`{"response", "stats", "error"}`) or `--output-format stream-json` (JSONL) |
+| Resume / model | `--resume <uuid|index|latest>` (or `-r`), `--model <name>` |
+
+Example read-only invocation:
+```sh
+gemini -p "<handoff>" --approval-mode plan --output-format json
+```
+
+### 4-D. OpenCode CLI (`opencode`) — Docs-referenced
+
+| Capability | Documented flags (confirm with `opencode run --help`) |
+|------------|-------------------------------------------------------|
+| Non-interactive | `opencode run "<prompt>"` (supports stdin piping) |
+| Read-only (`research`, `plan`, `review`) | `--agent plan` (or configure `"edit": "deny"`, `"bash": "deny"` in `opencode.json`) |
+| Scoped-write (`build`) | Default build agent (confirm non-interactive permission handling via `--help`) |
+| Output capture | `--format json` (JSON event stream) |
+| Resume / model | `--session <id>` / `-c`, `--model <provider/model>` |
+
+Example read-only invocation:
+```sh
+opencode run --agent plan --format json "<handoff>"
+```
+
+### 4-E. Cursor Agent CLI (`cursor-agent` / `agent`) — Docs-referenced
+
+| Capability | Documented flags (confirm with `cursor-agent --help`) |
+|------------|-------------------------------------------------------|
+| Non-interactive | `cursor-agent -p "<prompt>"` (or `agent --print`) |
+| Read-only (`research`, `plan`, `review`) | `--mode=ask` (read-only Q&A/exploration) or `--mode=plan` (read-only planning) |
+| Scoped-write (`build`) | Omit read-only mode (confirm write-permission flags via `--help`) |
+| Output capture | `--output-format json` or `--output-format stream-json` |
+
+Example read-only invocation:
+```sh
+cursor-agent -p --mode=plan --output-format json "<handoff>"
+```
+
+### 4-F. Custom / In-House CLI Template (Bring Your Own CLI)
+
+For any other CLI, run `<cli> --help` and fill in this block before assigning it to a slot. The
+workflow does not change; only this adapter block does.
 
 ```text
 Adapter: <name>
@@ -139,13 +241,6 @@ Rate-limit signals:     <message text or exit code>
 Auth signals:           <message text or exit code>
 Timeout:                <flag, or wrap with your shell's timeout>
 ```
-
-Starting points to look up in the CLI's own help (do not copy flags from memory):
-- **Codex CLI:** look for a non-interactive/exec subcommand and a sandbox or approval-policy
-  option that gives you a read-only mode.
-- **Gemini CLI:** look for a non-interactive prompt flag and an approval-mode option.
-- **Custom or in-house CLI:** satisfy the four contract requirements in section 1, or run it
-  only in a slot where its limits do not matter.
 
 If you cannot confirm a read-only mode, assign the CLI to `builder` only, or do not use it.
 
