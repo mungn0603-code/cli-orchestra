@@ -8,6 +8,7 @@ record results; gate nodes read them and pause.
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
@@ -26,7 +27,13 @@ from backend.app.runners import (
     RunResult,
 )
 from backend.app.runners.base import extract_last_json_object
-from backend.app.services import add_metrics, build_handoff, create_snapshot, restore_snapshot
+from backend.app.services import (
+    add_metrics,
+    build_handoff,
+    create_snapshot,
+    current_head,
+    restore_snapshot,
+)
 from mcp_server.store import MemoryStore
 
 RunnerFactory = Callable[[str], CliRunner]  # cli name ("claude" | "agy") -> runner
@@ -35,6 +42,20 @@ FALLBACK_KINDS = frozenset(
     {ErrorKind.RATE_LIMIT.value, ErrorKind.AUTH.value, ErrorKind.TIMEOUT.value}
 )
 ALTERNATIVE_CLI = {"claude": "agy", "agy": "claude"}
+AUTO_PLAN_MODES = frozenset({"auto", "turbo"})
+
+# Turbo builds run claude in auto permission mode; history-changing git commands stay blocked.
+# `git -C <dir>` is blocked too because it would slip past the prefix rules above.
+TURBO_DISALLOWED_TOOLS = [
+    "Bash(git commit:*)",
+    "Bash(git push:*)",
+    "Bash(git merge:*)",
+    "Bash(git -C:*)",
+    "PowerShell(git commit:*)",
+    "PowerShell(git push:*)",
+    "PowerShell(git merge:*)",
+    "PowerShell(git -C:*)",
+]
 
 _PLAN_JSON = (
     '{"summary": "비개발자도 이해할 한두 문장 요약", "why": "왜 이 방식인가", '
@@ -53,6 +74,9 @@ _STATUS_LABEL = {
     "failed": "실패",
 }
 
+# Every gate accepts "cancel" (payload {"rollback": true} restores the pre-build snapshot).
+_CANCEL_OPTION = {"action": "cancel", "label": "작업 중단"}
+
 
 def _stream_writer() -> Callable[[Any], None] | None:
     try:
@@ -70,8 +94,20 @@ def _action(answer: Any) -> tuple[str, dict[str, Any]]:
     return "", {}
 
 
+def _cancel(payload: dict[str, Any], metrics: dict[str, int]) -> Command[Literal["finalize"]]:
+    rollback = bool(payload.get("rollback", False))
+    return Command(
+        goto="finalize",
+        update={"status": "rolled_back" if rollback else "aborted", "metrics": metrics},
+    )
+
+
 def _bullets(items: list[str]) -> str:
     return "\n".join(f"- {item}" for item in items)
+
+
+def _review_mode(state: OrchestraState) -> bool:
+    return state.get("approval_mode") == "request_review"
 
 
 def _error_route(state: OrchestraState) -> str | None:
@@ -81,11 +117,19 @@ def _error_route(state: OrchestraState) -> str | None:
     return "fallback_gate" if error["error_kind"] in FALLBACK_KINDS else "finalize"
 
 
-# --- conditional edges after execution nodes ------------------------------------------------
+# --- conditional edges ------------------------------------------------------------------------
 
 
-def after_research(state: OrchestraState) -> Literal["plan", "fallback_gate", "finalize"]:
-    return _error_route(state) or "plan"  # type: ignore[return-value]
+def start_route(state: OrchestraState) -> Literal["research", "plan"]:
+    return "plan" if state.get("skip_research") else "research"
+
+
+def after_research(
+    state: OrchestraState,
+) -> Literal["plan", "research_gate", "fallback_gate", "finalize"]:
+    if route := _error_route(state):
+        return route  # type: ignore[return-value]
+    return "research_gate" if _review_mode(state) else "plan"
 
 
 def after_plan(state: OrchestraState) -> Literal["plan_gate", "fallback_gate", "finalize"]:
@@ -94,19 +138,21 @@ def after_plan(state: OrchestraState) -> Literal["plan_gate", "fallback_gate", "
 
 def after_build(
     state: OrchestraState,
-) -> Literal["review", "permission_gate", "fallback_gate", "finalize"]:
+) -> Literal["review", "build_gate", "permission_gate", "fallback_gate", "finalize"]:
     if route := _error_route(state):
         return route  # type: ignore[return-value]
-    return "permission_gate" if state.get("permission_denials") else "review"
+    if state.get("permission_denials"):
+        return "permission_gate"
+    return "build_gate" if _review_mode(state) else "review"
 
 
 def after_review(
     state: OrchestraState,
-) -> Literal["build", "review_limit_gate", "finalize", "fallback_gate"]:
+) -> Literal["build", "review_limit_gate", "final_gate", "finalize", "fallback_gate"]:
     if route := _error_route(state):
         return route  # type: ignore[return-value]
     if state["review_result"].get("passed"):
-        return "finalize"
+        return "final_gate" if _review_mode(state) else "finalize"
     if state["review_loops"] >= state["max_review_loops"]:
         return "review_limit_gate"
     return "build"
@@ -125,6 +171,7 @@ class OrchestraNodes:
         stage: str,
         body: str,
         permission_mode: PermissionMode = PermissionMode.PLAN,
+        disallowed_tools: list[str] | None = None,
     ) -> RunResult:
         writer = _stream_writer()
 
@@ -134,7 +181,12 @@ class OrchestraNodes:
                 writer({"stage": stage, **event.model_dump(mode="json")})
 
         runner = self.runner_factory(state["role_assignments"][stage])
-        options = RunOptions(cwd=Path(state["project_dir"]), permission_mode=permission_mode)
+        options = RunOptions(
+            cwd=Path(state["project_dir"]),
+            permission_mode=permission_mode,
+            model=(state.get("role_models") or {}).get(stage) or None,
+            disallowed_tools=disallowed_tools,
+        )
         return await runner.run(f"{STAGE_TAG.format(stage)}\n{body}", options, on_event)
 
     @staticmethod
@@ -162,14 +214,17 @@ class OrchestraNodes:
         return update
 
     @staticmethod
-    def _handoff(state: OrchestraState, stage: str, result_text: str, instruction: str) -> str:
+    def _handoff(
+        state: OrchestraState, stage: str, result_text: str, instruction: str
+    ) -> tuple[str, dict[str, int]]:
+        """Return the handoff note and its compaction metrics (raw_chars, compacted_chars)."""
         plan = state.get("plan_doc") or {}
         decisions = [
             text
             for text in (plan.get("why", ""), (plan.get("adr") or {}).get("decision", ""))
             if text
         ]
-        return build_handoff(
+        note = build_handoff(
             goal=state["user_request"],
             decisions=decisions,
             acceptance_criteria=state.get("acceptance_criteria") or plan.get(
@@ -179,6 +234,34 @@ class OrchestraNodes:
             previous_result=result_text,
             next_instruction=instruction,
         )
+        # What the next stage would get without compaction: every accumulated output so far.
+        # A set so the same text (e.g. build_summary passed as result_text) counts once.
+        raw_parts = {
+            state["user_request"],
+            state.get("prior_context", ""),
+            state.get("research_brief", ""),
+            json.dumps(plan, ensure_ascii=False) if plan else "",
+            state.get("build_summary", ""),
+            result_text,
+        }
+        return note, {"raw_chars": sum(map(len, raw_parts)), "compacted_chars": len(note)}
+
+    def _retry_build(
+        self,
+        state: OrchestraState,
+        payload: dict[str, Any],
+        metrics: dict[str, int],
+        **extra: Any,
+    ) -> Command[Literal["build"]]:
+        """Gate "retry": rebuild; optional payload["feedback"] becomes the builder's handoff."""
+        update: dict[str, Any] = {"metrics": metrics, **extra}
+        if feedback := str(payload.get("feedback", "")).strip():
+            handoff, sizes = self._handoff(
+                state, "review", feedback, "사용자 수정 요청을 반영해 고쳐라."
+            )
+            update["handoff_summary"] = handoff
+            update["metrics"] = add_metrics(metrics, **sizes)
+        return Command(goto="build", update=update)
 
     # --- execution nodes ----------------------------------------------------------------
 
@@ -187,25 +270,28 @@ class OrchestraNodes:
             self.memory_store.search_troubleshooting, state["user_request"], 5
         )
         note_lines = [f"{n['title']}: {n['fix']}" for n in notes]
-        body = "\n".join(
-            [
-                "역할: 조사자 (읽기 전용).",
-                "아래 요청을 구현하기 위한 모범 사례와 주의점을 조사해 짧게 요약하라.",
-                f"요청: {state['user_request']}",
-                "과거 실수 노트 (같은 실수를 반복하지 말 것):",
-                _bullets(note_lines) or "- (없음)",
-            ]
-        )
-        result = await self._run(state, "research", body)
+        lines = [
+            "역할: 조사자 (읽기 전용).",
+            "아래 요청을 구현하기 위한 모범 사례와 주의점을 조사해 짧게 요약하라.",
+            f"요청: {state['user_request']}",
+        ]
+        if prior := state.get("prior_context"):
+            lines += ["이전 작업 요약·맥락:", prior]
+        lines += [
+            "과거 실수 노트 (같은 실수를 반복하지 말 것):",
+            _bullets(note_lines) or "- (없음)",
+        ]
+        result = await self._run(state, "research", "\n".join(lines))
         if not result.ok:
             return self._failure(state, "research", result)
+        handoff, sizes = self._handoff(
+            state, "research", result.text, "'왜' 중심으로 기획하라."
+        )
         return {
             "research_brief": result.text,
             "troubleshooting_notes": note_lines,
-            "handoff_summary": self._handoff(
-                state, "research", result.text, "'왜' 중심으로 기획하라."
-            ),
-            "metrics": self._metrics(state, result, troubleshooting_hits=len(notes)),
+            "handoff_summary": handoff,
+            "metrics": self._metrics(state, result, troubleshooting_hits=len(notes), **sizes),
             "last_error": {},
         }
 
@@ -213,8 +299,11 @@ class OrchestraNodes:
         parts = [
             "역할: 기획자 (읽기 전용). 아래 전달서를 바탕으로 '왜' 중심 기획을 하라.",
             "대안을 비교하고, 검증 가능한 합격 기준과 ADR 초안을 만든다.",
-            state.get("handoff_summary", ""),
         ]
+        if prior := state.get("prior_context"):
+            parts.append(f"## 이전 작업 요약·맥락\n{prior}")
+        # skip_research: no research handoff exists yet, so pass the request itself.
+        parts.append(state.get("handoff_summary") or f"요청: {state['user_request']}")
         if feedback := state.get("plan_feedback"):
             previous = (state.get("plan_doc") or {}).get("summary", "")
             parts += [f"직전 기획 요약: {previous}", f"사용자 수정 요청: {feedback}"]
@@ -239,7 +328,7 @@ class OrchestraNodes:
 
     async def build(self, state: OrchestraState) -> dict[str, Any]:
         snapshot = state.get("git_snapshot")
-        if snapshot is None:  # first build entry only; retries keep the pre-build snapshot
+        if snapshot is None:  # plan_gate normally records it; fallback only
             snapshot = await create_snapshot(state["project_dir"]) or {}
         parts = [
             "역할: 구현자. 아래 전달서의 승인된 기획과 합격 기준대로 구현하라.",
@@ -249,11 +338,35 @@ class OrchestraNodes:
         if approved := state.get("approved_permissions"):
             parts.append(f"사용자가 승인한 권한 요청:\n{_bullets([str(a) for a in approved])}")
         mode = PermissionMode(state.get("build_permission_mode") or PermissionMode.DEFAULT.value)
-        result = await self._run(state, "build", "\n\n".join(parts), mode)
+        disallowed: list[str] | None = None
+        if state.get("approval_mode") == "turbo":
+            cli = state["role_assignments"]["build"]
+            if cli == "claude":
+                mode, disallowed = PermissionMode.AUTO, TURBO_DISALLOWED_TOOLS
+            elif (writer := _stream_writer()) is not None:
+                # No git-write block list exists for other CLIs, so they never get auto mode.
+                writer(
+                    {
+                        "stage": "build",
+                        "runner": cli,
+                        "kind": "warning",
+                        "message": (
+                            f"터보 모드 자동 권한은 claude 전용입니다. "
+                            f"{cli}는 {mode.value} 권한으로 구현합니다."
+                        ),
+                    }
+                )
+        result = await self._run(state, "build", "\n\n".join(parts), mode, disallowed)
+        head_after = await current_head(state["project_dir"])
         if not result.ok:
-            return {"git_snapshot": snapshot, **self._failure(state, "build", result)}
+            return {
+                "git_snapshot": snapshot,
+                "head_after": head_after,
+                **self._failure(state, "build", result),
+            }
         return {
             "git_snapshot": snapshot,
+            "head_after": head_after,
             "build_summary": result.text,
             "permission_denials": result.permission_denials,
             "metrics": self._metrics(state, result),
@@ -261,15 +374,16 @@ class OrchestraNodes:
         }
 
     async def review(self, state: OrchestraState) -> dict[str, Any]:
+        # Built here (not by build_node) so a permission-gated rebuild still receives the
+        # builder's handoff, not a reviewer instruction.
+        handoff, sizes = self._handoff(
+            state, "build", state.get("build_summary", ""), "합격 기준과 1:1로 대조하라."
+        )
         body = "\n\n".join(
             [
                 "역할: 검토자 (읽기 전용).\n"
                 "승인된 합격 기준을 하나씩 대조해 통과 여부를 판정하라.",
-                # Built here (not by build_node) so a permission-gated rebuild still receives
-                # the builder's handoff, not a reviewer instruction.
-                self._handoff(
-                    state, "build", state.get("build_summary", ""), "합격 기준과 1:1로 대조하라."
-                ),
+                handoff,
                 f"마지막 줄에 다음 형식의 JSON 객체 하나만 출력하라:\n{_REVIEW_JSON}",
             ]
         )
@@ -284,13 +398,14 @@ class OrchestraNodes:
         update: dict[str, Any] = {
             "review_result": {"passed": passed, "issues": issues},
             "review_loops": state.get("review_loops", 0) + (0 if passed else 1),
-            "metrics": self._metrics(state, result),
+            "metrics": self._metrics(state, result, **sizes),
             "last_error": {},
         }
         if not passed:
-            update["handoff_summary"] = self._handoff(
+            update["handoff_summary"], more = self._handoff(
                 state, "review", _bullets(issues), "검토에서 지적된 문제를 모두 고쳐라."
             )
+            update["metrics"] = add_metrics(update["metrics"], **more)
         return update
 
     async def finalize(self, state: OrchestraState) -> dict[str, Any]:
@@ -325,6 +440,7 @@ class OrchestraNodes:
             f"- 토큰(참고값): {metrics['total_tokens']}",
             f"- 사람 개입: {metrics['human_interventions']}회",
             f"- 실수 노트 적중: {metrics['troubleshooting_hits']}건",
+            f"- 전달서 압축: 원문 {metrics['raw_chars']}자 → {metrics['compacted_chars']}자",
         ]
         summary = "\n".join(lines)
         # Single writer: only the orchestrator updates project memory, never the CLIs.
@@ -339,32 +455,67 @@ class OrchestraNodes:
     # --- gate nodes: one interrupt(), no CLI calls ----------------------------------------
     # An unknown resume action re-enters the same gate and asks again.
 
-    async def plan_gate(
+    async def research_gate(
         self, state: OrchestraState
-    ) -> Command[Literal["build", "plan", "plan_gate"]]:
-        plan = state["plan_doc"]
+    ) -> Command[Literal["plan", "finalize", "research_gate"]]:
         answer = interrupt(
             {
-                "type": "plan_approval",
-                "title": "기획 승인",
-                "summary": plan["summary"],
-                "why": plan["why"],
-                "alternatives": plan["alternatives"],
-                "acceptance_criteria": plan["acceptance_criteria"],
+                "type": "research_review",
+                "title": "조사 결과 확인",
+                "research_brief": state.get("research_brief", ""),
+                "troubleshooting_notes": state.get("troubleshooting_notes", []),
                 "options": [
-                    {"action": "approve", "label": "이대로 승인하고 구현 시작"},
-                    {"action": "revise", "label": "수정 요청 (feedback에 원하는 방향 입력)"},
+                    {"action": "approve", "label": "조사 확인, 기획 진행"},
+                    _CANCEL_OPTION,
                 ],
             }
         )
         action, payload = _action(answer)
         metrics = add_metrics(state.get("metrics"), human_interventions=1)
+        if action == "cancel":
+            return _cancel(payload, metrics)
+        if action == "approve":
+            return Command(goto="plan", update={"metrics": metrics})
+        return Command(goto="research_gate")
+
+    async def plan_gate(
+        self, state: OrchestraState
+    ) -> Command[Literal["build", "plan", "plan_gate", "finalize"]]:
+        plan = state["plan_doc"]
+        metrics = add_metrics(state.get("metrics"))
+        if state.get("approval_mode") in AUTO_PLAN_MODES:
+            action, payload = "approve", {}  # no human involved: interventions stay unchanged
+        else:
+            answer = interrupt(
+                {
+                    "type": "plan_approval",
+                    "title": "기획 승인",
+                    "summary": plan["summary"],
+                    "why": plan["why"],
+                    "alternatives": plan["alternatives"],
+                    "acceptance_criteria": plan["acceptance_criteria"],
+                    "options": [
+                        {"action": "approve", "label": "이대로 승인하고 구현 시작"},
+                        {"action": "revise", "label": "수정 요청 (feedback에 원하는 방향 입력)"},
+                        _CANCEL_OPTION,
+                    ],
+                }
+            )
+            action, payload = _action(answer)
+            metrics = add_metrics(metrics, human_interventions=1)
+        if action == "cancel":
+            return _cancel(payload, metrics)
         if action == "revise":
             feedback = str(payload.get("feedback", ""))
             return Command(goto="plan", update={"plan_feedback": feedback, "metrics": metrics})
         if action != "approve":
             return Command(goto="plan_gate")
 
+        # Snapshot BEFORE build starts and commit it with this step's checkpoint, so a crash
+        # mid-build still leaves the pre-build state restorable.
+        snapshot = state.get("git_snapshot")
+        if snapshot is None:
+            snapshot = await create_snapshot(state["project_dir"]) or {}
         project = Path(state["project_dir"])
         criteria = plan["acceptance_criteria"]
         await asyncio.to_thread(
@@ -384,26 +535,82 @@ class OrchestraNodes:
                 adr.get("rejected_alternatives", ""),
             )
             adr_file = written["file_path"]
+        handoff, sizes = self._handoff(
+            {**state, "acceptance_criteria": criteria},
+            "plan",
+            plan["summary"],
+            "승인된 기획대로 구현하라. 합격 기준을 모두 만족시켜라.",
+        )
         return Command(
             goto="build",
             update={
+                "git_snapshot": snapshot,
                 "plan_approved": True,
                 "plan_feedback": "",
                 "acceptance_criteria": criteria,
                 "adr_file": adr_file,
-                "handoff_summary": self._handoff(
-                    {**state, "acceptance_criteria": criteria},
-                    "plan",
-                    plan["summary"],
-                    "승인된 기획대로 구현하라. 합격 기준을 모두 만족시켜라.",
-                ),
-                "metrics": metrics,
+                "handoff_summary": handoff,
+                "metrics": add_metrics(metrics, **sizes),
             },
         )
 
+    async def build_gate(
+        self, state: OrchestraState
+    ) -> Command[Literal["review", "build", "finalize", "build_gate"]]:
+        answer = interrupt(
+            {
+                "type": "build_review",
+                "title": "구현 결과 확인",
+                "build_summary": state.get("build_summary", ""),
+                "options": [
+                    {"action": "approve", "label": "구현 확인, 검토 진행"},
+                    {"action": "retry", "label": "구현 다시 실행"},
+                    _CANCEL_OPTION,
+                ],
+            }
+        )
+        action, payload = _action(answer)
+        metrics = add_metrics(state.get("metrics"), human_interventions=1)
+        if action == "cancel":
+            return _cancel(payload, metrics)
+        if action == "approve":
+            return Command(goto="review", update={"metrics": metrics})
+        if action == "retry":
+            return self._retry_build(state, payload, metrics)
+        return Command(goto="build_gate")
+
+    async def final_gate(
+        self, state: OrchestraState
+    ) -> Command[Literal["finalize", "build", "final_gate"]]:
+        answer = interrupt(
+            {
+                "type": "final_review",
+                "title": "최종 확인",
+                "build_summary": state.get("build_summary", ""),
+                "review_result": state.get("review_result", {}),
+                "options": [
+                    {"action": "approve", "label": "최종 확정 및 마무리"},
+                    {"action": "retry", "label": "구현 다시 수정"},
+                    {"action": "rollback", "label": "작업 전 상태로 되돌리고 마무리"},
+                    _CANCEL_OPTION,
+                ],
+            }
+        )
+        action, payload = _action(answer)
+        metrics = add_metrics(state.get("metrics"), human_interventions=1)
+        if action == "cancel":
+            return _cancel(payload, metrics)
+        if action == "approve":
+            return Command(goto="finalize", update={"metrics": metrics})
+        if action == "retry":
+            return self._retry_build(state, payload, metrics)
+        if action == "rollback":
+            return Command(goto="finalize", update={"status": "rolled_back", "metrics": metrics})
+        return Command(goto="final_gate")
+
     async def permission_gate(
         self, state: OrchestraState
-    ) -> Command[Literal["build", "review", "permission_gate"]]:
+    ) -> Command[Literal["build", "review", "finalize", "permission_gate"]]:
         denials = state["permission_denials"]
         answer = interrupt(
             {
@@ -413,20 +620,21 @@ class OrchestraNodes:
                 "options": [
                     {"action": "approve", "label": "허용하고 구현 다시 실행"},
                     {"action": "reject", "label": "거절하고 현재 결과로 검토 진행"},
+                    _CANCEL_OPTION,
                 ],
             }
         )
-        action, _ = _action(answer)
+        action, payload = _action(answer)
+        metrics = add_metrics(state.get("metrics"), human_interventions=1)
+        if action == "cancel":
+            return _cancel(payload, metrics)
         if action not in ("approve", "reject"):
             return Command(goto="permission_gate")
-        update: dict[str, Any] = {
-            "permission_denials": [],
-            "metrics": add_metrics(state.get("metrics"), human_interventions=1),
-        }
+        update: dict[str, Any] = {"permission_denials": [], "metrics": metrics}
         if action == "reject":
             return Command(goto="review", update=update)
         # ponytail: approval widens the build to accept_edits; per-tool allow lists need an
-        # allowed_tools field in RunOptions (claude --allowedTools) — add with the Stage 3 API.
+        # allowed_tools field in RunOptions (claude --allowedTools) — add in Stage 4+.
         update["build_permission_mode"] = PermissionMode.ACCEPT_EDITS.value
         update["approved_permissions"] = [*state.get("approved_permissions", []), *denials]
         return Command(goto="build", update=update)
@@ -440,16 +648,19 @@ class OrchestraNodes:
                 "title": f"검토 {state['review_loops']}회 미달 — 판단이 필요합니다",
                 "issues": state["review_result"].get("issues", []),
                 "options": [
+                    {"action": "rollback", "label": "작업 전 상태로 되돌리고 마무리"},
                     {"action": "retry", "label": "한 번 더 구현·검토 반복"},
                     {"action": "accept", "label": "현재 결과로 마무리"},
-                    {"action": "rollback", "label": "작업 전 상태로 되돌리고 마무리"},
+                    _CANCEL_OPTION,
                 ],
             }
         )
-        action, _ = _action(answer)
+        action, payload = _action(answer)
         metrics = add_metrics(state.get("metrics"), human_interventions=1)
+        if action == "cancel":
+            return _cancel(payload, metrics)
         if action == "retry":
-            return Command(goto="build", update={"review_loops": 0, "metrics": metrics})
+            return self._retry_build(state, payload, metrics, review_loops=0)
         if action == "accept":
             return Command(
                 goto="finalize", update={"status": "accepted_with_issues", "metrics": metrics}
@@ -477,14 +688,14 @@ class OrchestraNodes:
                 "message": error["message"],
                 "options": [
                     {"action": "switch", "label": f"{alternative}(으)로 이어가기"},
-                    {"action": "abort", "label": "작업 중단"},
+                    _CANCEL_OPTION,
                 ],
             }
         )
-        action, _ = _action(answer)
+        action, payload = _action(answer)
         metrics = add_metrics(state.get("metrics"), human_interventions=1)
-        if action == "abort":
-            return Command(goto="finalize", update={"status": "aborted", "metrics": metrics})
+        if action in ("cancel", "abort"):  # "abort": Stage 2 name, still accepted
+            return _cancel(payload, metrics)
         if action != "switch":
             return Command(goto="fallback_gate")
         stage = error["stage"]

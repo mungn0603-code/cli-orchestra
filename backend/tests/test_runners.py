@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from backend.app.graph.nodes import TURBO_DISALLOWED_TOOLS
 from backend.app.runners import (
     AgyCliRunner,
     ClaudeCliRunner,
@@ -97,6 +98,21 @@ def test_claude_build_args_prompt_not_in_argv_and_strict_mcp(tmp_path: Path) -> 
     assert "--verbose" in argv
     assert argv[argv.index("--mcp-config") + 1] == str(mcp_file)
     assert "--strict-mcp-config" in argv
+
+
+def test_claude_build_args_turbo_disallowed_tools(tmp_path: Path) -> None:
+    runner = ClaudeCliRunner(executable="claude")
+    options = RunOptions(
+        cwd=tmp_path,
+        permission_mode=PermissionMode.AUTO,
+        disallowed_tools=TURBO_DISALLOWED_TOOLS,
+    )
+    argv = runner.build_args("x", options)
+
+    assert argv[argv.index("--permission-mode") + 1] == "auto"
+    assert argv[argv.index("--disallowedTools") + 1] == ",".join(TURBO_DISALLOWED_TOOLS)
+    assert "Bash(git push:*)" in argv[argv.index("--disallowedTools") + 1]
+    assert "--disallowedTools" not in runner.build_args("x", RunOptions(cwd=tmp_path))
 
 
 def test_agy_build_args_inner_timeout_shorter_than_outer(tmp_path: Path) -> None:

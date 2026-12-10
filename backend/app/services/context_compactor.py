@@ -1,6 +1,13 @@
 from __future__ import annotations
 
-METRIC_KEYS = ("duration_ms", "total_tokens", "human_interventions", "troubleshooting_hits")
+METRIC_KEYS = (
+    "duration_ms",
+    "total_tokens",
+    "human_interventions",
+    "troubleshooting_hits",
+    "raw_chars",  # text a handoff would carry without compaction
+    "compacted_chars",  # length of the handoff notes actually passed on
+)
 
 
 def empty_metrics() -> dict[str, int]:

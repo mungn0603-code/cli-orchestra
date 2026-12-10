@@ -53,6 +53,8 @@ class ClaudeCliRunner(CliRunner):
             argv.extend(["--json-schema", options.json_schema])
         if options.model:
             argv.extend(["--model", options.model])
+        if options.disallowed_tools:
+            argv.extend(["--disallowedTools", ",".join(options.disallowed_tools)])
         if options.session_id:
             argv.extend(["--resume", options.session_id])
         return argv

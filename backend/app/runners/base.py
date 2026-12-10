@@ -68,6 +68,7 @@ class RunOptions(BaseModel):
     mcp_config_path: Path | None = None
     json_schema: str | None = None
     model: str | None = None
+    disallowed_tools: list[str] | None = None  # claude --disallowedTools rules
     timeout_seconds: float = 300.0
     session_id: str | None = None
 

@@ -61,7 +61,7 @@ class MemoryStore:
             conn.row_factory = sqlite3.Row
             yield conn
 
-    def _project_dir(self, project_dir: Path | str) -> Path:
+    def resolve_project_dir(self, project_dir: Path | str) -> Path:
         """Trust boundary: tool callers (LLMs) may only touch existing dirs under allowed_root."""
         resolved = Path(project_dir).resolve()
         if not resolved.is_relative_to(self.allowed_root):
@@ -312,12 +312,12 @@ class MemoryStore:
         return len(rows)
 
     def _workspace_dir(self, project_dir: Path) -> Path:
-        workspace = self._project_dir(project_dir) / _WORKSPACE_DIR
+        workspace = self.resolve_project_dir(project_dir) / _WORKSPACE_DIR
         workspace.mkdir(parents=True, exist_ok=True)
         return workspace
 
     def read_project_context(self, project_dir: Path) -> dict[str, str]:
-        project_dir = self._project_dir(project_dir)
+        project_dir = self.resolve_project_dir(project_dir)
         workspace = project_dir / _WORKSPACE_DIR
         return {
             "project_dir": str(project_dir),
@@ -352,7 +352,7 @@ class MemoryStore:
         return {"project_dir": str(project_dir), "updated_files": updated_files}
 
     def list_adrs(self, project_dir: Path) -> list[dict[str, str]]:
-        adr_dir = self._project_dir(project_dir) / _WORKSPACE_DIR / "adr"
+        adr_dir = self.resolve_project_dir(project_dir) / _WORKSPACE_DIR / "adr"
         if not adr_dir.exists():
             return []
 

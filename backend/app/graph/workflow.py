@@ -15,6 +15,7 @@ from backend.app.graph.nodes import (
     after_plan,
     after_research,
     after_review,
+    start_route,
 )
 from backend.app.graph.state import OrchestraState
 from mcp_server.store import MemoryStore
@@ -27,23 +28,28 @@ def build_workflow(
 ) -> CompiledStateGraph:
     """research -> plan -> plan_gate -> build -> review -> finalize, with gate side exits.
 
+    skip_research starts at plan. approval_mode "request_review" adds research_gate,
+    build_gate and final_gate; "auto"/"turbo" pass plan_gate without pausing.
     Gate nodes route themselves with Command(goto=...); execution nodes use conditional edges.
     """
     nodes = OrchestraNodes(runner_factory, memory_store)
     graph = StateGraph(OrchestraState)
     for name in (
         "research",
+        "research_gate",
         "plan",
         "plan_gate",
         "build",
+        "build_gate",
         "permission_gate",
         "review",
         "review_limit_gate",
+        "final_gate",
         "fallback_gate",
         "finalize",
     ):
         graph.add_node(name, getattr(nodes, name))
-    graph.add_edge(START, "research")
+    graph.add_conditional_edges(START, start_route)
     graph.add_conditional_edges("research", after_research)
     graph.add_conditional_edges("plan", after_plan)
     graph.add_conditional_edges("build", after_build)
