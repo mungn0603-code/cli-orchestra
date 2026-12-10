@@ -1,5 +1,7 @@
 # cli-orchestra 1차 상세 아키텍처 및 단계별 구현 계획 (v1)
 
+> **안내:** 이 문서는 초기 웹 대시보드 중심 설계 기록입니다. 스킬(`SKILL.md`) 피벗과 중앙 칠판 협업 구조, 최신 구현 현황은 [ADR-0004](adr/0004-skill-pivot-and-hub-architecture.md)와 [README](../README.md)를 참고하세요.
+
 - **작성일:** 2026-12-10
 - **기반 문서:** [design-blueprint.md](design-blueprint.md), [ADR-0001](adr/0001-core-architecture.md), [01-technical-evidence.md](research/01-technical-evidence.md)
 

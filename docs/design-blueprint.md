@@ -1,5 +1,7 @@
 # cli-orchestra 설계 청사진
 
+> **안내:** 이 문서는 초기 웹 대시보드 중심 설계 기록입니다. 스킬(`SKILL.md`) 피벗과 중앙 칠판 협업 구조, 최신 구현 현황은 [ADR-0004](adr/0004-skill-pivot-and-hub-architecture.md)와 [README](../README.md)를 참고하세요.
+
 ## 1. 목적과 가치
 - **문제:** 월정액 AI 사용자가 여러 세션을 오가며 직접 복사·붙여넣기로 대화를 중계하는 시간 낭비와 맥락 반복 비용을 해결합니다.
 - **원칙:** API 키 추가 결제 없이 내 PC에 설치된 공식 CLI(Claude Code · Antigravity CLI `agy`)만 활용하고, AI끼리의 협업 과정은 로컬 웹 대시보드에서 쉽게 관찰·개입합니다.
