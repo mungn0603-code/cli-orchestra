@@ -9,6 +9,9 @@ description = "Local multi-AI CLI orchestration dashboard using LangGraph, Claud
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "aiosqlite>=0.20.0",
+    "langgraph>=0.3.0",
+    "langgraph-checkpoint-sqlite>=2.0.0",
     "mcp>=2.0.0",
     "pydantic>=2.9.0",
 ]
