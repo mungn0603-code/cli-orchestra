@@ -1,8 +1,8 @@
 # ADR-0003: MCP 기억 서버 주입 방식 — `agy` 전역 1회 등록 + `claude --strict-mcp-config`
 
-- **상태:** 확정 (Accepted)
+- **상태:** 부분 갱신 (Accepted → [ADR-0006](0006-reliability-session-diet-and-demo-mode.md)에서 파이프라인 단일 기록자 원칙 확정; `mcp_server/`는 독립 실행 선택 서버로 유지)
 - **작성일:** 2026-12-10
-- **관련 문서:** [ADR-0002](0002-gemini-cli-to-agy.md), [architecture-v1.md](../architecture-v1.md)
+- **관련 문서:** [ADR-0002](0002-gemini-cli-to-agy.md), [현행 아키텍처](../architecture.md)
 
 ## 배경 (왜 이 결정이 필요한가)
 두 CLI 모두 로컬 MCP 기억 서버(`mcp_server/server.py`)를 써야 한다. 그런데 주입 방식이 다르다.

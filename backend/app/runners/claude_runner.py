@@ -66,6 +66,8 @@ class ClaudeCliRunner(CliRunner):
             argv.extend(["--model", options.model])
         if options.tools is not None:
             argv.extend(["--tools", ",".join(options.tools)])
+        if options.allowed_tools:
+            argv.extend(["--allowedTools", ",".join(options.allowed_tools)])
         if options.disallowed_tools:
             argv.extend(["--disallowedTools", ",".join(options.disallowed_tools)])
         if options.session_id:
