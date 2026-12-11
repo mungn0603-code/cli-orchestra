@@ -41,8 +41,8 @@ Never say a secondary CLI ran when you did the work yourself. State the active m
 in `status.md` and to the user.
 
 ### Stage 0 - Preflight: Detect CLIs, Confirm Roster & Autonomy Tier
-Run this before Stage 1 whenever the user has not already named both their CLI/model roster and
-autonomy tier:
+Run Steps 1-4 before Stage 1 whenever the user has not already named both their CLI/model roster
+and autonomy tier:
 
 1. **Detect installed CLIs (read-only):** Run the discovery snippet in `references/cli-adapters.md`
    to check which supported CLIs exist on PATH (`claude`, `agy`, `codex`, `gemini`, `copilot`,
@@ -54,13 +54,19 @@ autonomy tier:
    third (deepest reasoner), and `researcher` fourth (widest reliable long-context reader), while
    spreading subscription load across installed CLIs. Never force a fixed pair when the user has
    different CLIs.
-3. **Ask the user once (Setup Gate):** Show the detected CLIs, the 4-row recommended roster table
-   (with a 1-line benchmark rationale per slot from `references/role-benchmarks.md`), and the 4
-   autonomy tiers (`request_review`, `default`, `auto`, `turbo`) in one compact prompt. Ask which
-   CLIs/models and tier they want to use (or whether to accept the recommendation or run
+3. **Ask the user once (Setup Gate):** Show in one compact prompt:
+   - detected CLIs, the 4-row recommended roster table (with a 1-line benchmark rationale per slot
+     from `references/role-benchmarks.md`), and the 4 autonomy tiers (`request_review`, `default`,
+     `auto`, `turbo`);
+   - if `AGENTS.md` is missing at the project root, an explicit opt-in question on whether to
+     create a lightweight `AGENTS.md` plus thin tool pointer files (`CLAUDE.md`, `GEMINI.md`) —
+     **default: skip**;
+   - if the troubleshooting vault path is not yet known, an optional note asking where the user
+     keeps `memory_vault/troubleshooting/` (default: skip creation until Stage 5 if not named).
+   Ask which CLIs/models and tier they want to use (or whether to accept the recommendation or run
    Single-Agent Role-Split Mode).
    - If the user replies `go` or confirms without changes, use the recommended roster and `default`
-     tier.
+     tier, and **do not create** `AGENTS.md`/tool pointers or a new in-repo vault folder.
    - If only 1 single-model agent is available (or shell execution is unavailable), inform the user
      and proceed in Single-Agent Role-Split Mode (or tier-split within that CLI if multiple model
      tiers exist).
@@ -70,6 +76,25 @@ autonomy tier:
    through the hub dispatch loop. If a CLI cannot enforce read-only mode, assign it only to
    `builder` or replace it.
 
+### Workspace Init (always runs before Stage 1, idempotent)
+Run this even when Stage 0 Steps 1-4 were skipped because the user already named their roster and
+tier:
+
+- **Hub folders & skeleton files (idempotent):** Ensure `<project>/.ai_workspace/` and
+  `<project>/.ai_workspace/adr/` exist. Create only missing skeleton files (`board.md`,
+  `status.md`, `progress.md`) using the templates in `references/hub-and-memory.md`; **never
+  overwrite** existing hub files—resume from them instead.
+- **`.gitignore` reminder (git repos only):** If inside a git repo and `.ai_workspace/` is not
+  ignored, remind the user to add `.ai_workspace/` to `.gitignore`; never edit `.gitignore`
+  without confirmation. Skip this check outside a git repo.
+- **Shared instruction spine (explicit opt-in only):** Only if the user explicitly opted in during
+  the Setup Gate (or explicitly asked), create missing `AGENTS.md` and thin pointer files
+  (`CLAUDE.md`, `GEMINI.md`) from `references/hub-and-memory.md`. **Never overwrite** any existing
+  `AGENTS.md`, `CLAUDE.md`, or `GEMINI.md`.
+- **Troubleshooting vault (lazy creation):** Do not create `<project>/memory_vault/troubleshooting/`
+  during init. Create the vault folder only in Stage 5 when recording a real pitfall note, at the
+  path the user confirmed.
+
 ## 2. Central Blackboard Hub (`.ai_workspace/`) & Single-Writer Rule
 
 Why a hub instead of CLIs messaging each other: peer-to-peer channels grow as N(N-1)/2, each
@@ -77,11 +102,18 @@ CLI drags the others' context into its window, and parallel writers race on shar
 hub keeps one source of truth on disk, and each CLI sees only a compact handoff.
 
 - The host agent is the **Conductor (single writer)**. Only you write `board.md`, `status.md`,
-  `context_summary.md`, `acceptance_criteria.md`, and `adr/NNNN-<slug>.md`.
+  `progress.md`, `context_summary.md`, `acceptance_criteria.md`, and `adr/NNNN-<slug>.md`.
 - Delegated CLIs return structured text. They never edit hub files.
 - Dispatch loop: write to the hub -> invoke the stage CLI with a handoff -> record the
   returned result in the hub.
-- Layout, `board.md` file-ownership template, and budgets: `references/hub-and-memory.md`.
+- **State vs. deliverables:** `.ai_workspace/` holds local working state (board, status, progress
+  ledger, handoff context, working ADRs); durable human-facing deliverables (source code, project
+  docs, published ADRs) live in `docs/` and source directories.
+- **Compaction & resume rule:** chat history can be compacted or lost across sessions. When
+  resuming a task or after context compaction, trust `.ai_workspace/progress.md`,
+  `.ai_workspace/status.md`, and (when in a git repo) `git log --oneline -n 10` over chat memory.
+- Layout, init checklist, `AGENTS.md` spine, `progress.md` ledger, `board.md` template, and
+  budgets: `references/hub-and-memory.md`.
 
 ## 3. 4-Tier Autonomy Policy & Safety Guardrails
 
@@ -112,11 +144,13 @@ explicitly tells you to in chat. Tell delegated builders the same thing in their
 
 ### Stage 1 - `research` (read-only)
 1. Search the user's troubleshooting vault (`memory_vault/troubleshooting/*.md`) for notes
-   matching the request. If you do not know where the vault is, ask the user, and remind them
-   to add it to `.gitignore` if it lives inside the project. Read only the `Title` and `Fix`
+   matching the request. If the vault path was not already set or skipped in the Setup Gate, ask
+   the user (in `auto`/`turbo`, check only the default path if present and skip asking) and remind
+   them to add it to `.gitignore` if it lives inside the project. Read only the `Title` and `Fix`
    of relevant hits.
-2. Read existing `.ai_workspace/` files and ADR titles within the budgets in
-   `references/hub-and-memory.md`. Skip anything absent.
+2. Read existing `.ai_workspace/` files (`progress.md`, `status.md`, `context_summary.md`,
+   `acceptance_criteria.md`, and ADR titles) plus `git log --oneline -n 10` (if in a git repo)
+   within the budgets in `references/hub-and-memory.md`. Skip anything empty or absent.
 3. Inspect the codebase. Prefer explicit file lists over open-ended exploration.
 4. Write **Handoff #1** (4-part template in `references/hub-and-memory.md`).
 5. `request_review` only: pause and show the findings.
@@ -130,9 +164,10 @@ explicitly tells you to in chat. Tell delegated builders the same thing in their
    acceptance criteria, and explicit choices: `approve`, `revise`, or `cancel`). Template:
    `references/output-schemas.md`.
 3. On approval, including implicit approval in `auto` and `turbo`:
-   - write `acceptance_criteria.md` and `adr/NNNN-<slug>.md`, and update `board.md`;
    - record a pre-build snapshot with read-only commands: `git rev-parse HEAD` and
-     `git status --short`. Skip this if the folder is not a git repo, and say so;
+     `git status --short` (skip this if the folder is not a git repo, and say so);
+   - write `acceptance_criteria.md` and `adr/NNNN-<slug>.md`, update `board.md`, and append the
+     approved decision + snapshot hash (or `non-git`) to `progress.md`;
    - build **Handoff #2** for the builder.
 
 ### Stage 3 - `build` (scoped write)
@@ -158,10 +193,12 @@ explicitly tells you to in chat. Tell delegated builders the same thing in their
   would remain, and run it only after explicit confirmation.
 
 ### Stage 5 - `finalize`
-1. Update `board.md`, `status.md`, and `context_summary.md`.
+1. Update `board.md`, `status.md`, and `context_summary.md`, and append the final verdict (plus
+   commit hash if the user later commits) to `progress.md`.
 2. If a real pitfall was solved, optionally record a 4-section troubleshooting note
-   (Symptom, Root Cause, Fix, Prevention) in the troubleshooting vault
-   (`memory_vault/troubleshooting/`), titled so Stage 1 can find it by `Title`.
+   (Symptom, Root Cause, Fix, Prevention) in the user's confirmed troubleshooting vault
+   (`memory_vault/troubleshooting/`, creating the folder only now if it does not yet exist),
+   titled so Stage 1 can find it by `Title`.
 3. Report a **structured final summary** using the template in `references/output-schemas.md`:
    - **Verdict & changes:** 1-line outcome, review verdict, and list of changed files.
    - **Quantitative metrics table:** report observed counts (human pauses, review loops,
@@ -186,7 +223,7 @@ Never dump raw logs or unstructured walls of text when asking the user to decide
 - **No raw transcripts across stages.** Pass the 4-part handoff. Cap the previous-stage
   result at about 1,500 characters and list changed files separately.
 - **Quota, auth, or timeout failures** (rate limit or HTTP 429, auth or HTTP 401/403, timeout):
-  1. Save current state to `.ai_workspace/` (`status.md` and the pending handoff).
+  1. Save current state to `.ai_workspace/` (`status.md`, `progress.md`, and the pending handoff).
   2. Pause and ask the user before switching that stage to another CLI.
   3. On approval, **clear the failed CLI's `--model` and `session_id`**. Neither is valid on a
      different CLI. Then re-run the stage from its handoff.
@@ -203,6 +240,6 @@ Never dump raw logs or unstructured walls of text when asking the user to decide
 |-----------------------------------|-------------------------------------------------------------------|
 | `references/cli-adapters.md`      | CLI discovery, runnable flags for major CLIs, adapter contract, fallback checklist |
 | `references/role-benchmarks.md`   | Which benchmark dimensions to check when assigning models to each of the 4 roles   |
-| `references/hub-and-memory.md`    | Hub layout, `board.md` template, handoff template, budgets                         |
+| `references/hub-and-memory.md`    | Hub layout, idempotent init, `AGENTS.md` spine, `progress.md`, state/docs split, budgets |
 | `references/output-schemas.md`    | Plan/review JSON, user gate/report templates, ADR & pitfall templates              |
 | `references/optional-backend.md`  | The optional Python backend (nothing here requires it)                             |
