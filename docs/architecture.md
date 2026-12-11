@@ -25,6 +25,10 @@ cli-orchestra/
 ├── README.md                                 # 영문 메인 소개 (글로벌 입구)
 ├── README.ko.md                              # 한국어 소개
 ├── pyproject.toml                            # Python 3.12+, 의존성 · ruff · pytest 설정
+├── .claude-plugin/                           # Claude Code 플러그인 마켓 호환 매니페스트
+│   ├── marketplace.json                      # /plugin marketplace add 등록용 카탈로그
+│   ├── plugin.json                           # 플러그인 메타데이터 (skills/ 자동 연결)
+│   └── icon.png                              # 플러그인 디렉토리용 정사각형 PNG 아이콘
 ├── skills/cli-orchestra/                     # [스킬 층] 의존성 0개 에이전트 스킬 패키지 (7개 파일)
 │   ├── SKILL.md                              # 지휘자 핵심 지침 (245줄, agentskills.io 호환 · 0단계 자동 탐지·초기화 포함)
 │   ├── LICENSE                               # MIT

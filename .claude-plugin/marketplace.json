@@ -1,0 +1,34 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "cli-orchestra",
+  "owner": {
+    "name": "mungn0603-code"
+  },
+  "metadata": {
+    "description": "Zero-extra-API multi-CLI orchestration skill and optional LangGraph engine for subscription AI CLIs.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "cli-orchestra",
+      "description": "Orchestrate local subscription AI CLIs (Claude Code, Antigravity, Codex, Gemini, Copilot, OpenCode, Cursor) into 4 roles with Plan Gate, cross-model review, compounding pitfall notes, and 4-tier autonomy — zero extra API billing.",
+      "version": "0.1.0",
+      "author": {
+        "name": "mungn0603-code"
+      },
+      "source": "./",
+      "category": "productivity",
+      "homepage": "https://github.com/mungn0603-code/cli-orchestra",
+      "license": "MIT",
+      "keywords": [
+        "agent-skills",
+        "multi-agent",
+        "cli-orchestration",
+        "claude-code",
+        "langgraph",
+        "mcp",
+        "zero-api-cost"
+      ]
+    }
+  ]
+}
