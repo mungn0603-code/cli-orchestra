@@ -111,7 +111,7 @@ When `cli-orchestra` pauses for your input or finishes a run, it does not dump a
 
 ### Option A: Agent Skill (Recommended — 30 seconds, zero dependencies)
 
-The skill is pure Markdown (7 files, `SKILL.md` 208 lines, no scripts, no database, `agentskills.io` compatible).
+The skill is pure Markdown (7 files, `SKILL.md` 245 lines, no scripts, no database, `agentskills.io` compatible).
 
 1. **Copy the skill folder** into your agent's skills directory (for example `~/.claude/skills/` or `~/.agents/skills/`):
    ```bash
@@ -193,7 +193,7 @@ We didn't rely on mocked tests alone. We ran two real-world verifications:
 | `auto` | **2** (0 + 2) | 108.7s (83.8s) | 33,330 | 37.8% | Passed · 0 commits |
 | `turbo` | **0** (0 + 0) | **75.7s** (58.8s) | 37,925 | 39.4% | Passed · 0 commits |
 
-3. **Skill dry-runs & automated suite:** Tested 2 scenarios against the Markdown skill (`3-CLI` role split with `agy` + `claude` + `codex` in 11.6s, and an HTTP 429 quota-limit switch clearing stale model/session in 7.8s), plus **80 automated tests passing**, `ruff` 0 issues, and a `23.7KB` zero-dependency ZIP (`SKILL.md` 208 lines, 7 files, 0 security findings).
+3. **Skill dry-runs & automated suite:** Tested 2 scenarios against the Markdown skill (`3-CLI` role split with `agy` + `claude` + `codex` in 11.6s, and an HTTP 429 quota-limit switch clearing stale model/session in 7.8s), plus **80 automated tests passing**, `ruff` 0 issues, and a `27.2KB` zero-dependency ZIP (`SKILL.md` 245 lines, 7 files, 0 security findings).
 
 *Scope note: The live benchmarks are from isolated runs of a small coding task. Full step-by-step evidence is in [02 Live E2E](docs/research/02-live-e2e-verification.md), [03 Skill Dry-Run](docs/research/03-skill-dry-run.md), and [04 4-Mode Benchmark](docs/research/04-autonomy-modes-benchmark.md).*
 
