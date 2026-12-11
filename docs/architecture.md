@@ -26,12 +26,12 @@ cli-orchestra/
 ├── README.ko.md                              # 한국어 소개
 ├── pyproject.toml                            # Python 3.12+, 의존성 · ruff · pytest 설정
 ├── skills/cli-orchestra/                     # [스킬 층] 의존성 0개 에이전트 스킬 패키지 (7개 파일)
-│   ├── SKILL.md                              # 지휘자 핵심 지침 (208줄, agentskills.io 호환 · 0단계 자동 탐지 포함)
+│   ├── SKILL.md                              # 지휘자 핵심 지침 (245줄, agentskills.io 호환 · 0단계 자동 탐지·초기화 포함)
 │   ├── LICENSE                               # MIT
 │   └── references/
 │       ├── cli-adapters.md                   # 0단계 탐지 · 7종 CLI 어댑터 규약 · 오류 분류 · 전환 체크리스트
 │       ├── role-benchmarks.md                # 역할별 벤치마크 기준 · 범용 4슬롯 모델 추천 알고리즘
-│       ├── hub-and-memory.md                 # .ai_workspace/ 작업판 · 파일 잠금 · 4항목 전달서 · 분량 상한
+│       ├── hub-and-memory.md                 # .ai_workspace/ 초기화 · AGENTS.md 척추 · progress.md 원장 · 상태/문서 분리 · 분량 상한
 │       ├── output-schemas.md                 # 기획/검토 JSON 형식 · 사용자 관문/보고 템플릿 · ADR/실수 노트 템플릿
 │       └── optional-backend.md               # 선택형 Python 백엔드 연결 안내
 ├── backend/app/                              # [엔진 층] 선택형 Python 오케스트레이션 백엔드
@@ -63,7 +63,7 @@ cli-orchestra/
 │   ├── adr/                                  # 설계 결정 기록 목차 + ADR 0001~0007
 │   ├── research/                             # 기술 실측(01) · 라이브 완주(02) · 스킬 드라이런(03) · 4모드 벤치마크(04)
 │   └── archive/                              # 초기 구상 초안 (design-blueprint, architecture-v1)
-└── dist/cli-orchestra-skill.zip              # 배포용 스킬 압축본 (약 23.7KB)
+└── dist/cli-orchestra-skill.zip              # 로컬 빌드 배포 압축본 (약 27.2KB, .gitignore 제외)
 ```
 
 ---
