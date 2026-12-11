@@ -113,14 +113,24 @@ AI끼리 1:1로 얽혀 대화하는 대신, 프로젝트 안의 작은 작업판
 
 실행 스크립트나 데이터베이스 없이 마크다운 7개 파일(`SKILL.md` 245줄, `agentskills.io` 표준 호환)만으로 바로 동작합니다.
 
-1. **스킬 폴더 복사:** `skills/cli-orchestra` 폴더를 사용 중인 AI 에이전트의 스킬 폴더(예: `~/.claude/skills/` 또는 `~/.agents/skills/`)에 넣습니다.
-   ```powershell
-   Copy-Item -Recurse skills\cli-orchestra "$env:USERPROFILE\.claude\skills\cli-orchestra"
-   ```
-   *(macOS / Linux)*
-   ```bash
-   cp -r skills/cli-orchestra ~/.claude/skills/cli-orchestra
-   ```
+1. **스킬 설치** (가장 편한 방법 1가지를 고르세요):
+   - **한 줄 설치 (`skills.sh` — Claude Code · Codex · Cursor · Antigravity 공통):**
+     ```bash
+     npx skills add mungn0603-code/cli-orchestra
+     ```
+   - **Claude Code 플러그인 마켓플레이스:**
+     ```text
+     /plugin marketplace add mungn0603-code/cli-orchestra
+     /plugin install cli-orchestra@cli-orchestra
+     ```
+   - **직접 복사** (또는 [GitHub 배포판](https://github.com/mungn0603-code/cli-orchestra/releases)의 `cli-orchestra-skill.zip` 압축 해제):
+     ```powershell
+     Copy-Item -Recurse skills\cli-orchestra "$env:USERPROFILE\.claude\skills\cli-orchestra"
+     ```
+     *(macOS / Linux)*
+     ```bash
+     cp -r skills/cli-orchestra ~/.claude/skills/cli-orchestra
+     ```
 2. **새 채팅을 열고 바로 시켜 보세요:**
    ```text
    cli-orchestra 스킬로 진행해 줘. 자율 모드는 default.

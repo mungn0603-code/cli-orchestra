@@ -1,0 +1,20 @@
+{
+  "name": "cli-orchestra",
+  "version": "0.1.0",
+  "description": "Zero-extra-API multi-CLI orchestration skill (research, plan, build, cross-model review, compounding pitfall notes, 4-tier autonomy) for your existing AI CLI subscriptions.",
+  "author": {
+    "name": "mungn0603-code"
+  },
+  "homepage": "https://github.com/mungn0603-code/cli-orchestra",
+  "repository": "https://github.com/mungn0603-code/cli-orchestra",
+  "license": "MIT",
+  "keywords": [
+    "agent-skills",
+    "multi-agent",
+    "cli-orchestration",
+    "claude-code",
+    "langgraph",
+    "mcp",
+    "zero-api-cost"
+  ]
+}

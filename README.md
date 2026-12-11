@@ -113,14 +113,24 @@ When `cli-orchestra` pauses for your input or finishes a run, it does not dump a
 
 The skill is pure Markdown (7 files, `SKILL.md` 245 lines, no scripts, no database, `agentskills.io` compatible).
 
-1. **Copy the skill folder** into your agent's skills directory (for example `~/.claude/skills/` or `~/.agents/skills/`):
-   ```bash
-   cp -r skills/cli-orchestra ~/.claude/skills/cli-orchestra
-   ```
-   *(PowerShell)*
-   ```powershell
-   Copy-Item -Recurse skills\cli-orchestra "$env:USERPROFILE\.claude\skills\cli-orchestra"
-   ```
+1. **Install the skill** (pick whichever is easiest):
+   - **One-line CLI (`skills.sh` — works across Claude Code, Codex, Cursor, Antigravity, etc.):**
+     ```bash
+     npx skills add mungn0603-code/cli-orchestra
+     ```
+   - **Claude Code Plugin Marketplace:**
+     ```text
+     /plugin marketplace add mungn0603-code/cli-orchestra
+     /plugin install cli-orchestra@cli-orchestra
+     ```
+   - **Manual copy** (or unzip `cli-orchestra-skill.zip` from [GitHub Releases](https://github.com/mungn0603-code/cli-orchestra/releases)):
+     ```bash
+     cp -r skills/cli-orchestra ~/.claude/skills/cli-orchestra
+     ```
+     *(PowerShell)*
+     ```powershell
+     Copy-Item -Recurse skills\cli-orchestra "$env:USERPROFILE\.claude\skills\cli-orchestra"
+     ```
 2. **Start a new agent chat** and paste a prompt:
    ```text
    Run this task with the cli-orchestra skill in default mode.
