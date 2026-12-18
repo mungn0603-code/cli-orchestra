@@ -151,12 +151,27 @@ def test_server_import_has_no_side_effects_and_vault_is_absolute() -> None:
 async def test_mcp_server_registers_six_tools(tmp_path: Path) -> None:
     server = create_server(vault_dir=tmp_path / "vault", allowed_root=tmp_path)
     tools = await server.list_tools()
-    tool_names = {tool.name for tool in tools}
-    assert tool_names == {
-        "search_troubleshooting",
-        "record_troubleshooting",
-        "read_project_context",
-        "update_project_context",
-        "list_adrs",
-        "write_adr",
+    tool_map = {tool.name: tool for tool in tools}
+    expected_hints = {
+        "search_troubleshooting": (True, False, True, False),
+        "record_troubleshooting": (False, False, False, False),
+        "read_project_context": (True, False, True, False),
+        "update_project_context": (False, False, True, False),
+        "list_adrs": (True, False, True, False),
+        "write_adr": (False, False, False, False),
     }
+    assert set(tool_map) == set(expected_hints)
+    for name, (read_only, destructive, idempotent, open_world) in expected_hints.items():
+        ann = tool_map[name].annotations
+        assert ann is not None, f"{name} missing ToolAnnotations"
+        assert ann.read_only_hint is read_only
+        assert ann.destructive_hint is destructive
+        assert ann.idempotent_hint is idempotent
+        assert ann.open_world_hint is open_world
+        dumped = ann.model_dump(by_alias=True, exclude_none=True)
+        assert dumped == {
+            "readOnlyHint": read_only,
+            "destructiveHint": destructive,
+            "idempotentHint": idempotent,
+            "openWorldHint": open_world,
+        }

@@ -1,8 +1,8 @@
 # CLI Adapters
 
 Verification tiers used in this file (never assume flags without checking your local version):
-- **Live-verified:** Tested end-to-end in the reference runners (`claude_runner.py`, `agy_runner.py`,
-  `base.py`, `nodes.py`) at <https://github.com/mungn0603-code/cli-orchestra>.
+- **Live-verified:** Tested end-to-end in the optional Python backend's reference runners
+  (`claude_runner.py`, `agy_runner.py`, `base.py`, `nodes.py`).
 - **Local `--help`-verified:** Flags confirmed directly against an installed binary's `--help`,
   not yet end-to-end tested in the reference backend.
 - **Docs-referenced:** Flags compiled from official CLI documentation; always run `<cli> --help`
