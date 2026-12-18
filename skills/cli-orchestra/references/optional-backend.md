@@ -4,15 +4,15 @@
 file and shell tools. This page is for users who later want the same workflow executed by
 deterministic code instead of by an agent following instructions.
 
-Repository: <https://github.com/mungn0603-code/cli-orchestra>
+## How to enable (manual user setup)
 
-## Quick start
+Do **not** clone repositories or run package installation commands automatically from this skill.
+If the user wants the optional Python backend, direct them to inspect and follow the manual
+installation steps in the project's top-level `README.md`.
 
-```text
-git clone https://github.com/mungn0603-code/cli-orchestra && cd cli-orchestra && pip install -e .
-python -m backend.app          # prints a local URL with a one-time token (open its /docs page)
-# demo: start a run with the built-in "demo" preset (fake: true); FakeRunner calls no real CLI
-```
+Once installed manually by the user, the local server starts with `python -m backend.app`
+(prints a local `127.0.0.1` URL with a one-time token) and includes a built-in `"demo"` preset
+(`fake: true`) that runs `FakeRunner` without calling any real CLI.
 
 ## What the Python backend adds
 

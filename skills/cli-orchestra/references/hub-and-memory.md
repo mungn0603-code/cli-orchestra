@@ -74,47 +74,12 @@ Initial `status.md` skeleton (keep under the 300-char read budget):
 - Last update: YYYY-MM-DD HH:MM - workspace initialized
 ```
 
-## Shared Instruction Spine (`AGENTS.md` + Tool Pointers)
+## Host Configuration Boundary
 
-When multiple AI CLIs touch the same repository, separate tool-specific configs drift quickly.
-Offer this as an explicit opt-in during the Stage 0 Setup Gate (default: skip) if the project has
-no `AGENTS.md` yet:
-
-- **Single source of truth (`AGENTS.md`):** create a concise root `AGENTS.md` describing project
-  purpose, build/test commands, non-negotiable guardrails, and where `.ai_workspace/` and `docs/`
-  live.
-- **Tool-specific pointers (`CLAUDE.md`, `GEMINI.md`):** create thin pointer files only when
-  absent so each CLI points to the same root rules in `AGENTS.md`.
-- **Safety rule:** **never overwrite** an existing `AGENTS.md`, `CLAUDE.md`, or `GEMINI.md`, and
-  never create them on an implicit `go` reply without explicit opt-in.
-
-Minimal `AGENTS.md` skeleton:
-
-```markdown
-# Project Instructions (`AGENTS.md`)
-
-- **Goal:** <1-line project summary>
-- **Verify command:** `<test / lint command>`
-- **Guardrails:** never run `git commit`, `git push`, or `git merge` without explicit user approval.
-- **State vs. deliverables:** working hub is `.ai_workspace/` (read `progress.md` and `status.md`
-  when resuming); durable documentation lives in `docs/`.
-```
-
-Minimal pointer for `CLAUDE.md` (create only if missing; uses Claude Code's `@` file import):
-
-```markdown
-@AGENTS.md
-
-Follow `AGENTS.md` in the repository root as the single source of project instructions.
-```
-
-Minimal pointer for `GEMINI.md` or other CLI-specific files (create only if missing; verify
-whether `@` import is supported in the installed CLI version before relying on automatic
-inclusion):
-
-```markdown
-Read and follow `AGENTS.md` in the repository root as the single source of project instructions.
-```
+This skill does **not** create or modify tool-specific or agent-integration config files (such as
+`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, or global CLI settings). Keep all skill-managed working
+state strictly inside `<project>/.ai_workspace/`. If the user wants a shared multi-CLI instruction
+file, they manage it manually outside this skill.
 
 ## Append-Only Progress Ledger (`progress.md`) & Compaction Recovery
 
