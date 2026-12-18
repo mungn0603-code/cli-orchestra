@@ -76,6 +76,7 @@ class RunStore:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conditions: dict[str, asyncio.Condition] = {}
+        self._condition_waiters: dict[str, int] = {}
         with self._connect() as conn:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(_SCHEMA)
@@ -155,6 +156,8 @@ class RunStore:
             conn.execute(
                 f"UPDATE runs SET {', '.join(sets)} WHERE thread_id = ?", (*args, thread_id)
             )
+        if status in TERMINAL_STATUSES and self._condition_waiters.get(thread_id, 0) == 0:
+            self._conditions.pop(thread_id, None)
 
     def has_active_run(self, project_dir: str | Path) -> str | None:
         """thread_id of a running/paused/interrupted run on the same folder, else None (C4)."""
@@ -191,6 +194,17 @@ class RunStore:
     def _condition(self, thread_id: str) -> asyncio.Condition:
         return self._conditions.setdefault(thread_id, asyncio.Condition())
 
+    def _is_terminal(self, thread_id: str) -> bool:
+        run = self.get_run(thread_id)
+        return run is None or run["status"] in TERMINAL_STATUSES
+
+    def _cleanup_condition(
+        self, thread_id: str, cond: asyncio.Condition | None = None
+    ) -> None:
+        if self._condition_waiters.get(thread_id, 0) == 0 and self._is_terminal(thread_id):
+            if cond is None or self._conditions.get(thread_id) is cond:
+                self._conditions.pop(thread_id, None)
+
     async def append_event(
         self, thread_id: str, event_type: str, stage: str, payload: Any
     ) -> dict[str, Any]:
@@ -205,9 +219,10 @@ class RunStore:
                 (thread_id, ts, event_type, stage or "", payload_json),
             )
             event_id = cur.lastrowid
-        cond = self._condition(thread_id)
-        async with cond:
-            cond.notify_all()
+        cond = self._conditions.get(thread_id)
+        if cond is not None:
+            async with cond:
+                cond.notify_all()
         return {
             "id": event_id,
             "thread_id": thread_id,
@@ -234,15 +249,24 @@ class RunStore:
         missed (append_event notifies under the same lock).
         """
         cond = self._condition(thread_id)
-        async with cond:
-            events = self.list_events_after(thread_id, last_id)
-            if events:
-                return events
-            try:
-                await asyncio.wait_for(cond.wait(), timeout)
-            except TimeoutError:
-                return []
-        return self.list_events_after(thread_id, last_id)
+        self._condition_waiters[thread_id] = self._condition_waiters.get(thread_id, 0) + 1
+        try:
+            async with cond:
+                events = self.list_events_after(thread_id, last_id)
+                if events:
+                    return events
+                try:
+                    await asyncio.wait_for(cond.wait(), timeout)
+                except TimeoutError:
+                    return []
+            return self.list_events_after(thread_id, last_id)
+        finally:
+            remaining = self._condition_waiters.get(thread_id, 0) - 1
+            if remaining <= 0:
+                self._condition_waiters.pop(thread_id, None)
+                self._cleanup_condition(thread_id, cond)
+            else:
+                self._condition_waiters[thread_id] = remaining
 
     # --- metrics --------------------------------------------------------------------------
 

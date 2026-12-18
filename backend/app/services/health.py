@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
-from backend.app.runners.base import _kill_tree, resolve_command
+from backend.app.runners.base import _kill_tree, build_subprocess_env, resolve_command
 
 CLIS = ("claude", "agy")
 PROBE_TIMEOUT_S = 5.0
@@ -37,6 +38,9 @@ async def default_probe(cli: str) -> dict[str, Any]:
         return result
     if sys.platform == "win32" and cli == "agy" and result["path"].lower().endswith(".cmd"):
         result["warnings"].append(_AGY_CMD_WARNING)
+    spawn_kwargs: dict[str, Any] = {}
+    if os.name != "nt":
+        spawn_kwargs["start_new_session"] = True
     try:
         proc = await asyncio.create_subprocess_exec(
             *argv,
@@ -44,6 +48,8 @@ async def default_probe(cli: str) -> dict[str, Any]:
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
+            env=build_subprocess_env(),
+            **spawn_kwargs,
         )
     except OSError as exc:
         result["error"] = str(exc)
@@ -54,6 +60,9 @@ async def default_probe(cli: str) -> dict[str, Any]:
         await _kill_tree(proc)
         result["error"] = f"--version이 {PROBE_TIMEOUT_S:.0f}초 안에 끝나지 않았습니다."
         return result
+    except BaseException:
+        await _kill_tree(proc)
+        raise
     text = out.decode("utf-8", errors="replace").strip()
     if proc.returncode == 0:
         result["version"] = text.splitlines()[0] if text else ""

@@ -4,9 +4,10 @@ import asyncio
 import json
 import os
 import shutil
+import signal
 import sys
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,19 @@ from pydantic import BaseModel, Field
 
 # stream-json lines (tool results, long assistant turns) easily exceed asyncio's 64 KiB default.
 _STREAM_LIMIT = 16 * 1024 * 1024
+_SCRUBBED_ENV_PREFIXES = ("CLI_ORCHESTRA_",)
+
+
+def build_subprocess_env(base_env: Mapping[str, str] | None = None) -> dict[str, str]:
+    """Return child subprocess env with cli-orchestra server secrets/config scrubbed."""
+    source = os.environ if base_env is None else base_env
+    env = {
+        key: value
+        for key, value in source.items()
+        if not any(key.upper().startswith(prefix) for prefix in _SCRUBBED_ENV_PREFIXES)
+    }
+    env.setdefault("PYTHONUTF8", "1")
+    return env
 
 
 class PermissionMode(StrEnum):
@@ -200,26 +214,56 @@ def classify_error(
     return ErrorKind.NONE
 
 
-async def _kill_tree(proc: asyncio.subprocess.Process) -> None:
-    """Kill the process and, on Windows, its whole child tree (claude.cmd -> node -> tools)."""
+async def _kill_tree(proc: asyncio.subprocess.Process, grace_seconds: float = 3.0) -> None:
+    """Kill the process and its child tree (taskkill on Windows, process group on POSIX)."""
     if proc.returncode is not None:
         return
-    try:
-        if sys.platform == "win32":
+    if sys.platform == "win32":
+        try:
             killer = await asyncio.create_subprocess_exec(
-                "taskkill", "/T", "/F", "/PID", str(proc.pid),
+                "taskkill",
+                "/T",
+                "/F",
+                "/PID",
+                str(proc.pid),
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.DEVNULL,
             )
             await killer.wait()
+            await asyncio.wait_for(proc.wait(), timeout=grace_seconds)
+        except (ProcessLookupError, TimeoutError):
+            try:
+                proc.kill()
+                await proc.wait()
+            except ProcessLookupError:
+                pass
+        return
+
+    # POSIX: only signal the process group when the child owns a distinct pgid
+    # (spawned with start_new_session=True); never kill our own process group.
+    try:
+        raw_pgid = os.getpgid(proc.pid)
+        pgid: int | None = raw_pgid if raw_pgid != os.getpgrp() else None
+    except ProcessLookupError:
+        pgid = None
+
+    try:
+        if pgid is not None:
+            os.killpg(pgid, signal.SIGTERM)
         else:
-            # ponytail: POSIX kills only the direct child; add start_new_session + killpg if
-            # grandchildren leak on Linux/macOS.
             proc.terminate()
-        await asyncio.wait_for(proc.wait(), timeout=3.0)
+        await asyncio.wait_for(proc.wait(), timeout=grace_seconds)
     except (ProcessLookupError, TimeoutError):
+        if pgid is not None:
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         try:
             proc.kill()
+        except ProcessLookupError:
+            pass
+        try:
             await proc.wait()
         except ProcessLookupError:
             pass
@@ -298,8 +342,10 @@ class CliRunner(ABC):
 
         loop = asyncio.get_running_loop()
         start = loop.time()
-        env = os.environ.copy()
-        env.setdefault("PYTHONUTF8", "1")
+        env = build_subprocess_env()
+        spawn_kwargs: dict[str, Any] = {}
+        if os.name != "nt":
+            spawn_kwargs["start_new_session"] = True
 
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -310,6 +356,7 @@ class CliRunner(ABC):
                 stderr=asyncio.subprocess.PIPE,
                 env=env,
                 limit=_STREAM_LIMIT,
+                **spawn_kwargs,
             )
         except (FileNotFoundError, NotADirectoryError) as exc:
             result = RunResult(
