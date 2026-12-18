@@ -1,5 +1,7 @@
 # cli-orchestra
 
+[![M8ven Verified](https://m8ven.ai/badge/mcp/mungn0603-code/cli-orchestra?variant=verified)](https://m8ven.ai/mcp/mungn0603-code/cli-orchestra?s=readme)
+
 > **English** | [한국어](README.ko.md)
 
 **Stop copy-pasting between AI windows. Let the AI CLIs you already pay for work together as a disciplined team — with zero extra API billing.**
@@ -11,6 +13,13 @@ Start in 30 seconds by dropping a zero-dependency **Agent Skill** into Claude Co
 | Zero Extra API Cost | -38.4% Tokens | -50% Human Handoffs | 80 Automated Tests |
 | :---: | :---: | :---: | :---: |
 | Uses your existing CLI subscriptions | Live `claude` + `agy` E2E run | 6 pauses → 3 pauses | `ruff` 0 issues, MIT |
+
+<p align="center">
+  <img src="docs/assets/plan-gate-demo.png" alt="cli-orchestra Plan Gate decision card showing the why, alternatives comparison table, and pass/fail acceptance criteria before any file is edited" width="900" />
+</p>
+<p align="center">
+  <em>Plan Gate before any code edit: "why", trade-off alternatives, and pass/fail acceptance criteria verified later by a different model family.</em>
+</p>
 
 ---
 
@@ -111,7 +120,7 @@ When `cli-orchestra` pauses for your input or finishes a run, it does not dump a
 
 ### Option A: Agent Skill (Recommended — 30 seconds, zero dependencies)
 
-The skill is pure Markdown (7 files, `SKILL.md` 245 lines, no scripts, no database, `agentskills.io` compatible).
+The skill is pure Markdown (7 files, `SKILL.md` 242 lines, no scripts, no database, `agentskills.io` compatible).
 
 1. **Install the skill** (pick whichever is easiest):
    - **One-line CLI (`skills.sh` — works across Claude Code, Codex, Cursor, Antigravity, etc.):**
