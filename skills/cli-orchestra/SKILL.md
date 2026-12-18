@@ -58,15 +58,12 @@ and autonomy tier:
    - detected CLIs, the 4-row recommended roster table (with a 1-line benchmark rationale per slot
      from `references/role-benchmarks.md`), and the 4 autonomy tiers (`request_review`, `default`,
      `auto`, `turbo`);
-   - if `AGENTS.md` is missing at the project root, an explicit opt-in question on whether to
-     create a lightweight `AGENTS.md` plus thin tool pointer files (`CLAUDE.md`, `GEMINI.md`) —
-     **default: skip**;
    - if the troubleshooting vault path is not yet known, an optional note asking where the user
      keeps `memory_vault/troubleshooting/` (default: skip creation until Stage 5 if not named).
    Ask which CLIs/models and tier they want to use (or whether to accept the recommendation or run
    Single-Agent Role-Split Mode).
    - If the user replies `go` or confirms without changes, use the recommended roster and `default`
-     tier, and **do not create** `AGENTS.md`/tool pointers or a new in-repo vault folder.
+     tier, and **do not create** a new in-repo vault folder.
    - If only 1 single-model agent is available (or shell execution is unavailable), inform the user
      and proceed in Single-Agent Role-Split Mode (or tier-split within that CLI if multiple model
      tiers exist).
@@ -87,10 +84,9 @@ tier:
 - **`.gitignore` reminder (git repos only):** If inside a git repo and `.ai_workspace/` is not
   ignored, remind the user to add `.ai_workspace/` to `.gitignore`; never edit `.gitignore`
   without confirmation. Skip this check outside a git repo.
-- **Shared instruction spine (explicit opt-in only):** Only if the user explicitly opted in during
-  the Setup Gate (or explicitly asked), create missing `AGENTS.md` and thin pointer files
-  (`CLAUDE.md`, `GEMINI.md`) from `references/hub-and-memory.md`. **Never overwrite** any existing
-  `AGENTS.md`, `CLAUDE.md`, or `GEMINI.md`.
+- **No host/tool config edits:** Do not create or modify host or agent configuration files (such
+  as `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, or global CLI configs) from this skill; users manage
+  those manually outside the workflow.
 - **Troubleshooting vault (lazy creation):** Do not create `<project>/memory_vault/troubleshooting/`
   during init. Create the vault folder only in Stage 5 when recording a real pitfall note, at the
   path the user confirmed.
@@ -112,8 +108,8 @@ hub keeps one source of truth on disk, and each CLI sees only a compact handoff.
 - **Compaction & resume rule:** chat history can be compacted or lost across sessions. When
   resuming a task or after context compaction, trust `.ai_workspace/progress.md`,
   `.ai_workspace/status.md`, and (when in a git repo) `git log --oneline -n 10` over chat memory.
-- Layout, init checklist, `AGENTS.md` spine, `progress.md` ledger, `board.md` template, and
-  budgets: `references/hub-and-memory.md`.
+- Layout, init checklist, `progress.md` ledger, `board.md` template, and budgets:
+  `references/hub-and-memory.md`.
 
 ## 3. 4-Tier Autonomy Policy & Safety Guardrails
 
@@ -187,10 +183,11 @@ explicitly tells you to in chat. Tell delegated builders the same thing in their
   required. Running the test suite is allowed only if the reviewer slot has shell access.
 - Output `{"passed": true|false, "issues": [...]}`. Anything not exactly `true` counts as failed.
 - On failure, send the issues back to build as a new handoff, up to the loop limit (default 3).
-- At the limit, open the **Review Limit Gate** and offer: `rollback`, `retry`, `accept`,
-  `cancel`. `rollback` is destructive, and a git rollback does not delete newly created
-  untracked files. List both the files that would be reverted and the new untracked files that
-  would remain, and run it only after explicit confirmation.
+- At the limit, open the **Review Limit Gate** and offer: `manual rollback` (guidance only),
+  `retry`, `accept`, `cancel`. Never run destructive git reset/checkout commands automatically—if
+  the user chooses rollback, list the pre-build snapshot hash, the modified files to revert, any
+  newly created untracked files that would remain, and the exact git commands for the user to
+  inspect and run manually.
 
 ### Stage 5 - `finalize`
 1. Update `board.md`, `status.md`, and `context_summary.md`, and append the final verdict (plus
@@ -240,6 +237,6 @@ Never dump raw logs or unstructured walls of text when asking the user to decide
 |-----------------------------------|-------------------------------------------------------------------|
 | `references/cli-adapters.md`      | CLI discovery, runnable flags for major CLIs, adapter contract, fallback checklist |
 | `references/role-benchmarks.md`   | Which benchmark dimensions to check when assigning models to each of the 4 roles   |
-| `references/hub-and-memory.md`    | Hub layout, idempotent init, `AGENTS.md` spine, `progress.md`, state/docs split, budgets |
+| `references/hub-and-memory.md`    | Hub layout, idempotent init, `progress.md` ledger, state/docs split, budgets      |
 | `references/output-schemas.md`    | Plan/review JSON, user gate/report templates, ADR & pitfall templates              |
 | `references/optional-backend.md`  | The optional Python backend (nothing here requires it)                             |

@@ -1,5 +1,7 @@
 # cli-orchestra
 
+[![M8ven Verified](https://m8ven.ai/badge/mcp/mungn0603-code/cli-orchestra?variant=verified)](https://m8ven.ai/mcp/mungn0603-code/cli-orchestra?s=readme)
+
 > **한국어** | [English](README.md)
 
 **AI 창을 오가며 복사·붙여넣기하던 일을 끝내세요. 이미 구독 중인 AI CLI들이 추가 API 결제 없이 한 팀처럼 협업하게 만드는 작업 지휘 도구입니다.**
@@ -11,6 +13,13 @@
 | 추가 API 비용 0원 | 토큰 38.4% 절감 | 사람 개입 50% 감소 | 자동 테스트 80개 통과 |
 | :---: | :---: | :---: | :---: |
 | 기존 월정액 CLI 그대로 활용 | 실제 `claude` + `agy` 완주 실측 | 6회 → 3회 | 코드 점검 0건, MIT |
+
+<p align="center">
+  <img src="docs/assets/plan-gate-demo.png" alt="파일 수정 전에 왜 이 방식인지, 대안 장단점 표, 합격 기준을 한눈에 보여 주는 cli-orchestra 기획 승인 관문 화면" width="900" />
+</p>
+<p align="center">
+  <em>코드를 한 줄도 고치기 전에 보여 주는 기획 승인 관문(Plan Gate) — '왜', 대안 비교표, 통과/실패 합격 기준을 승인한 뒤 구현을 시작합니다.</em>
+</p>
 
 ---
 
@@ -111,7 +120,7 @@ AI끼리 1:1로 얽혀 대화하는 대신, 프로젝트 안의 작은 작업판
 
 ### 방법 A: 에이전트 스킬로 바로 쓰기 (추천 · 설치·의존성 0개)
 
-실행 스크립트나 데이터베이스 없이 마크다운 7개 파일(`SKILL.md` 245줄, `agentskills.io` 표준 호환)만으로 바로 동작합니다.
+실행 스크립트나 데이터베이스 없이 마크다운 7개 파일(`SKILL.md` 242줄, `agentskills.io` 표준 호환)만으로 바로 동작합니다.
 
 1. **스킬 설치** (가장 편한 방법 1가지를 고르세요):
    - **한 줄 설치 (`skills.sh` — Claude Code · Codex · Cursor · Antigravity 공통):**

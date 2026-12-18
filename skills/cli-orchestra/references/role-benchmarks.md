@@ -27,8 +27,8 @@ List every available `(cli, model, family, read_only_ok)` candidate:
   `read_only_ok = false` (eligible for `builder` only).
 - **Rate each candidate on 4 axes (`R` Context/Reading, `P` Deep Reasoning, `B` Agentic Coding,
   `V` Critical Review):** Use the benchmark dimensions in Section 1. If a newly released or custom
-  model's standings are unknown, check current public benchmarks (if web access is available) or
-  ask the user which model they trust most for deep reasoning vs fast coding before guessing.
+  model's standings are unknown, do not fetch external web pages—ask the user which model they
+  trust most for deep reasoning vs fast coding (or rely on the Section 1 criteria) before guessing.
 
 ### Step B — Assign Slots in Strict Priority Order
 1. **`builder` first:** Pick the candidate with the strongest **Agentic Coding (`B`)** score and
