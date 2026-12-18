@@ -486,6 +486,46 @@ time.sleep(60)
     await _assert_dies(grandchild)
 
 
+@posix_only
+async def test_posix_kill_tree_same_process_group_does_not_signal_parent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real_killpg = os.killpg
+    killpg_calls: list[tuple[int, int]] = []
+
+    def guarded_killpg(pgid: int, sig: int) -> None:
+        killpg_calls.append((pgid, sig))
+        if pgid == os.getpgrp():
+            raise AssertionError(f"must not signal parent process group {pgid}")
+        real_killpg(pgid, sig)
+
+    monkeypatch.setattr(os, "killpg", guarded_killpg)
+
+    # 1. Normal child in same process group (start_new_session=False) -> SIGTERM via proc.terminate
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        "import time; time.sleep(60)",
+        start_new_session=False,
+    )
+    assert os.getpgid(proc.pid) == os.getpgrp()
+    await _kill_tree(proc, grace_seconds=1.0)
+    assert proc.returncode is not None
+    assert killpg_calls == []
+
+    # 2. SIGTERM-ignoring child in same process group -> SIGKILL fallback via proc.kill, no killpg
+    stubborn = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)",
+        start_new_session=False,
+    )
+    assert os.getpgid(stubborn.pid) == os.getpgrp()
+    await _kill_tree(stubborn, grace_seconds=0.2)
+    assert stubborn.returncode is not None
+    assert killpg_calls == []
+
+
 @pytest.mark.live
 async def test_live_claude_and_agy_smoke(tmp_path: Path) -> None:
     events: list[RunnerEvent] = []

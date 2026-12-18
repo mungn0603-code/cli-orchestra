@@ -213,3 +213,80 @@ async def test_run_store_cleans_up_conditions_for_terminal_runs(tmp_path: Path) 
     store.update_run("r4", status="failed")
     assert store._conditions == {}
     assert store._condition_waiters == {}
+
+
+async def test_git_snapshot_cancellation_terminates_in_flight_subprocess(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+    import sys
+
+    from backend.app.services import git_snapshot
+
+    real_exec = asyncio.create_subprocess_exec
+    started = asyncio.Event()
+    spawned: list[asyncio.subprocess.Process] = []
+
+    async def fake_git_exec(*args: object, **kwargs: object) -> asyncio.subprocess.Process:
+        proc = await real_exec(
+            sys.executable,
+            "-c",
+            "import time; time.sleep(30)",
+            cwd=kwargs.get("cwd"),
+            stdout=kwargs.get("stdout"),
+            stderr=kwargs.get("stderr"),
+        )
+        spawned.append(proc)
+        started.set()
+        return proc
+
+    monkeypatch.setattr(git_snapshot.asyncio, "create_subprocess_exec", fake_git_exec)
+
+    task = asyncio.create_task(git_snapshot._git(tmp_path, "status", timeout=30.0))
+    await asyncio.wait_for(started.wait(), timeout=2.0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert len(spawned) == 1
+    assert spawned[0].returncode is not None
+
+
+async def test_health_default_probe_scrubs_env_and_isolates_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+    import os
+    import sys
+
+    from backend.app.services import health
+
+    monkeypatch.setenv("CLI_ORCHESTRA_TOKEN", "secret-probe-token-123456")
+    monkeypatch.setattr(health, "resolve_command", lambda _cli: [sys.executable, "-c", "pass"])
+
+    captured: dict[str, object] = {}
+    real_exec = asyncio.create_subprocess_exec
+
+    async def spy_exec(*args: object, **kwargs: object) -> asyncio.subprocess.Process:
+        captured["env"] = kwargs.get("env")
+        captured["start_new_session"] = kwargs.get("start_new_session")
+        return await real_exec(
+            sys.executable,
+            "-c",
+            "import os; assert 'CLI_ORCHESTRA_TOKEN' not in os.environ; print('1.2.3')",
+            stdin=kwargs.get("stdin"),
+            stdout=kwargs.get("stdout"),
+            stderr=kwargs.get("stderr"),
+            env=kwargs.get("env"),
+            **({"start_new_session": True} if kwargs.get("start_new_session") else {}),
+        )
+
+    monkeypatch.setattr(health.asyncio, "create_subprocess_exec", spy_exec)
+
+    res = await health.default_probe("claude")
+    assert res["found"] is True
+    assert res["version"] == "1.2.3"
+    assert res["error"] == ""
+    assert isinstance(captured["env"], dict)
+    assert "CLI_ORCHESTRA_TOKEN" not in captured["env"]
+    if os.name != "nt":
+        assert captured["start_new_session"] is True

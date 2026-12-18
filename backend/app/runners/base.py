@@ -239,9 +239,11 @@ async def _kill_tree(proc: asyncio.subprocess.Process, grace_seconds: float = 3.
                 pass
         return
 
-    # POSIX: child is spawned with start_new_session=True so killing its pgid reaps grandchildren.
+    # POSIX: only signal the process group when the child owns a distinct pgid
+    # (spawned with start_new_session=True); never kill our own process group.
     try:
-        pgid: int | None = os.getpgid(proc.pid)
+        raw_pgid = os.getpgid(proc.pid)
+        pgid: int | None = raw_pgid if raw_pgid != os.getpgrp() else None
     except ProcessLookupError:
         pgid = None
 

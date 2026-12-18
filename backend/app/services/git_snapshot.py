@@ -40,6 +40,9 @@ async def _git(cwd: Path, *args: str, timeout: float = GIT_TIMEOUT_SECONDS) -> t
     except TimeoutError:
         await _terminate_proc(proc)
         return 124, ""
+    except BaseException:
+        await _terminate_proc(proc)
+        raise
     return proc.returncode or 0, stdout.decode("utf-8", errors="replace").strip()
 
 
