@@ -4,8 +4,27 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
+GIT_TIMEOUT_SECONDS = 30.0
 
-async def _git(cwd: Path, *args: str) -> tuple[int, str]:
+
+async def _terminate_proc(proc: asyncio.subprocess.Process) -> None:
+    if proc.returncode is not None:
+        return
+    try:
+        proc.terminate()
+    except ProcessLookupError:
+        pass
+    try:
+        await asyncio.wait_for(proc.wait(), timeout=3.0)
+    except TimeoutError:
+        try:
+            proc.kill()
+        except ProcessLookupError:
+            pass
+        await proc.wait()
+
+
+async def _git(cwd: Path, *args: str, timeout: float = GIT_TIMEOUT_SECONDS) -> tuple[int, str]:
     try:
         proc = await asyncio.create_subprocess_exec(
             "git",
@@ -16,7 +35,11 @@ async def _git(cwd: Path, *args: str) -> tuple[int, str]:
         )
     except (FileNotFoundError, NotADirectoryError):
         return 127, ""
-    stdout, _ = await proc.communicate()
+    try:
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except TimeoutError:
+        await _terminate_proc(proc)
+        return 124, ""
     return proc.returncode or 0, stdout.decode("utf-8", errors="replace").strip()
 
 

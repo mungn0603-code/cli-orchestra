@@ -44,9 +44,14 @@ from mcp_server.store import REPO_ROOT, MemoryStore
 TOKEN_ENV = "CLI_ORCHESTRA_TOKEN"
 ORIGIN_ENV = "CLI_ORCHESTRA_DASHBOARD_ORIGIN"
 VAULT_ENV = "CLI_ORCHESTRA_VAULT_DIR"
+FAKE_ENV = "CLI_ORCHESTRA_FAKE"
 PING_INTERVAL_S = 15.0
 
 log = logging.getLogger(__name__)
+
+
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes")
 
 
 def default_runner_factory(cli: str) -> CliRunner:
@@ -391,7 +396,11 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-        fake = body.fake if body.fake is not None else bool(preset.get("fake", False))
+        fake = (
+            body.fake
+            if body.fake is not None
+            else (bool(preset.get("fake", False)) or _env_flag(FAKE_ENV))
+        )
         return start_run(
             project=project,
             user_request=body.user_request,
