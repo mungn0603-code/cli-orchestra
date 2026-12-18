@@ -13,7 +13,7 @@ import pytest
 from httpx import ASGITransport
 
 from backend.app.__main__ import resolve_token
-from backend.app.main import TOKEN_ENV, create_app
+from backend.app.main import FAKE_ENV, TOKEN_ENV, create_app
 from backend.app.runners import EventCallback, FakeRunner, RunOptions, RunResult
 from backend.app.runners.fake_runner import stage_of
 from backend.app.services.run_store import RunStore
@@ -475,3 +475,50 @@ async def test_restart_marks_interrupted_and_continue_resumes(
     assert runners["claude"].calls == ["build"]  # resumed at the cut-off node
     assert runners["agy"].calls == ["review"]
     assert run["review_result"]["passed"] is True
+
+
+# --- CLI_ORCHESTRA_FAKE env var ---------------------------------------------------------------
+
+
+async def test_cli_orchestra_fake_env_activates_demo_mode(
+    tmp_path: Path, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail_real_runner(cli: str) -> Any:
+        raise AssertionError(f"real runner {cli!r} must not be invoked when fake mode is active")
+
+    for truthy in ("1", "true", " YES "):
+        monkeypatch.setenv(FAKE_ENV, truthy)
+        sub = tmp_path / f"case_{truthy.strip().lower()}"
+        sub.mkdir()
+        proj = sub / "proj"
+        proj.mkdir()
+        async with _serve(sub, runner_factory=fail_real_runner) as client:
+            tid = await _start(client, proj, approval_mode="auto")
+            run = await _wait(client, tid, "completed")
+            assert run["fake"] is True
+
+    # Preset with fake=False still respects CLI_ORCHESTRA_FAKE=1 when body.fake is omitted.
+    monkeypatch.setenv(FAKE_ENV, "1")
+    preset_dir = tmp_path / "case_preset"
+    preset_dir.mkdir()
+    preset_proj = preset_dir / "proj"
+    preset_proj.mkdir()
+    async with _serve(preset_dir, runner_factory=fail_real_runner) as client:
+        tid = await _start(client, preset_proj, preset_id="quick-fix")
+        run = await _wait(client, tid, "completed")
+        assert run["fake"] is True
+
+    # Explicit fake=False overrides CLI_ORCHESTRA_FAKE=1, and falsy env keeps fake=False.
+    override_dir = tmp_path / "case_override"
+    override_dir.mkdir()
+    override_proj = override_dir / "proj"
+    override_proj.mkdir()
+    async with _serve(override_dir, runner_factory=FakeRunner) as client:
+        tid = await _start(client, override_proj, approval_mode="auto", fake=False)
+        run = await _wait(client, tid, "completed")
+        assert run["fake"] is False
+
+        monkeypatch.setenv(FAKE_ENV, "0")
+        tid2 = await _start(client, override_proj, approval_mode="auto")
+        run2 = await _wait(client, tid2, "completed")
+        assert run2["fake"] is False

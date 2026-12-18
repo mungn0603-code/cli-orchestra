@@ -18,9 +18,10 @@ from backend.app.runners import (
     RunnerEvent,
     RunOptions,
 )
-from backend.app.runners.base import classify_error
+from backend.app.runners.base import _kill_tree, build_subprocess_env, classify_error
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="Windows cmd.exe / taskkill")
+posix_only = pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
 
 
 class _ScriptedClaudeRunner(ClaudeCliRunner):
@@ -375,7 +376,6 @@ async def _assert_dies(pid: int) -> None:
     raise AssertionError(f"pid {pid} survived")
 
 
-@windows_only
 async def test_task_cancel_kills_process_tree_and_reraises(tmp_path: Path) -> None:
     script = _script(tmp_path, "spawner.py", _SPAWN_GRANDCHILD)
     pid_file = tmp_path / "child.pid"
@@ -391,7 +391,6 @@ async def test_task_cancel_kills_process_tree_and_reraises(tmp_path: Path) -> No
     assert not runner._active
 
 
-@windows_only
 async def test_runner_cancel_returns_cancelled_result(tmp_path: Path) -> None:
     script = _script(tmp_path, "spawner.py", _SPAWN_GRANDCHILD)
     pid_file = tmp_path / "child.pid"
@@ -403,6 +402,128 @@ async def test_runner_cancel_returns_cancelled_result(tmp_path: Path) -> None:
     res = await asyncio.wait_for(task, timeout=10)
     assert res.error_kind == ErrorKind.CANCELLED
     await _assert_dies(grandchild)
+
+
+def test_build_subprocess_env_scrubs_cli_orchestra_vars() -> None:
+    scrubbed = build_subprocess_env(
+        {
+            "PATH": "/usr/bin",
+            "CLI_ORCHESTRA_TOKEN": "super-secret-token-value",
+            "CLI_ORCHESTRA_FAKE": "1",
+            "cli_orchestra_vault_dir": "/tmp/vault",
+            "KEEP_ME": "ok",
+        }
+    )
+    assert "CLI_ORCHESTRA_TOKEN" not in scrubbed
+    assert "CLI_ORCHESTRA_FAKE" not in scrubbed
+    assert "cli_orchestra_vault_dir" not in scrubbed
+    assert scrubbed["PATH"] == "/usr/bin"
+    assert scrubbed["KEEP_ME"] == "ok"
+    assert scrubbed["PYTHONUTF8"] == "1"
+
+
+async def test_runner_strips_cli_orchestra_token_from_child_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLI_ORCHESTRA_TOKEN", "secret-host-token-123456")
+    monkeypatch.setenv("CLI_ORCHESTRA_FAKE", "1")
+    monkeypatch.setenv("CLI_ORCHESTRA_TEST_KEEP", "scrub-me-too")
+    monkeypatch.setenv("SAFE_CHILD_ENV", "visible")
+
+    script = _script(
+        tmp_path,
+        "dump_env.py",
+        """
+import json, os, sys
+sys.stdin.read()
+payload = {
+    "has_token": "CLI_ORCHESTRA_TOKEN" in os.environ,
+    "has_fake": "CLI_ORCHESTRA_FAKE" in os.environ,
+    "has_extra": "CLI_ORCHESTRA_TEST_KEEP" in os.environ,
+    "safe": os.environ.get("SAFE_CHILD_ENV"),
+}
+print(json.dumps({"type": "result", "result": json.dumps(payload), "is_error": False}))
+""",
+    )
+    runner = _ScriptedClaudeRunner([sys.executable, str(script)])
+    res = await runner.run("x", RunOptions(cwd=tmp_path, timeout_seconds=10))
+    assert res.ok, res.error_message
+    seen = json.loads(res.text)
+    assert seen == {
+        "has_token": False,
+        "has_fake": False,
+        "has_extra": False,
+        "safe": "visible",
+    }
+
+
+@posix_only
+async def test_posix_kill_tree_falls_back_to_sigkill_for_process_group(tmp_path: Path) -> None:
+    script = _script(
+        tmp_path,
+        "ignore_sigterm.py",
+        """
+import signal, subprocess, sys, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+code = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"
+child = subprocess.Popen([sys.executable, "-c", code])
+open(sys.argv[1], "w").write(str(child.pid))
+time.sleep(60)
+""",
+    )
+    pid_file = tmp_path / "stubborn.pid"
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        str(script),
+        str(pid_file),
+        start_new_session=True,
+    )
+    grandchild = await _wait_for_pid(pid_file)
+    assert _pid_alive(grandchild)
+
+    await _kill_tree(proc, grace_seconds=0.2)
+    assert proc.returncode is not None
+    await _assert_dies(grandchild)
+
+
+@posix_only
+async def test_posix_kill_tree_same_process_group_does_not_signal_parent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real_killpg = os.killpg
+    killpg_calls: list[tuple[int, int]] = []
+
+    def guarded_killpg(pgid: int, sig: int) -> None:
+        killpg_calls.append((pgid, sig))
+        if pgid == os.getpgrp():
+            raise AssertionError(f"must not signal parent process group {pgid}")
+        real_killpg(pgid, sig)
+
+    monkeypatch.setattr(os, "killpg", guarded_killpg)
+
+    # 1. Normal child in same process group (start_new_session=False) -> SIGTERM via proc.terminate
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        "import time; time.sleep(60)",
+        start_new_session=False,
+    )
+    assert os.getpgid(proc.pid) == os.getpgrp()
+    await _kill_tree(proc, grace_seconds=1.0)
+    assert proc.returncode is not None
+    assert killpg_calls == []
+
+    # 2. SIGTERM-ignoring child in same process group -> SIGKILL fallback via proc.kill, no killpg
+    stubborn = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)",
+        start_new_session=False,
+    )
+    assert os.getpgid(stubborn.pid) == os.getpgrp()
+    await _kill_tree(stubborn, grace_seconds=0.2)
+    assert stubborn.returncode is not None
+    assert killpg_calls == []
 
 
 @pytest.mark.live
