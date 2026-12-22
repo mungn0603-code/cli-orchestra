@@ -109,7 +109,7 @@ When `cli-orchestra` pauses for your input or finishes a run, it does not dump a
 **2) At Completion — review real numbers:**
 ```text
 [Result: Completed · Review Passed]
-- CLI duration: 84,161 ms   | Tokens: 32,225
+- CLI duration: 84,161 ms   | Tokens (cache excluded): 32,225
 - Human pauses: 3           | Past pitfall notes matched: 1
 - Handoff compaction: 4,482 chars → 2,942 chars (-34.4%)
 ```
