@@ -7,6 +7,7 @@
 ├── board.md                # Shared task table (ID, Role, Assigned CLI, Owned Files, Depends On, Status)
 ├── status.md               # Current stage, active mode, latest status
 ├── progress.md             # Append-only ledger of stages, decisions, and commit hashes (recovery map)
+├── metrics.csv             # One row per delegated call (columns in output-schemas.md)
 ├── context_summary.md      # Concise final/stage summary
 ├── acceptance_criteria.md  # User-approved pass/fail checks
 └── adr/
@@ -54,13 +55,12 @@ specified their roster and tier. Every step is **idempotent**: create only what 
    - `<project>/.ai_workspace/adr/`
 2. Ensure skeleton files exist (create only if absent):
    - `.ai_workspace/board.md`: header 2 lines only (column header + divider, no sample rows)
-   - `.ai_workspace/status.md`: initial 5-line skeleton (template below)
+   - `.ai_workspace/status.md`: initial 6-line skeleton (template below)
    - `.ai_workspace/progress.md`: append-only ledger header (template below)
 3. Check `.gitignore` (git repos only): if inside a git repo and `.ai_workspace/` is not listed,
    show the user the line to add and ask before editing `.gitignore`. Skip outside a git repo.
 4. Do **not** eagerly create `<project>/memory_vault/troubleshooting/` during init. If the user
-   has not already specified or skipped a vault path in the Setup Gate, ask where they keep it
-   (a shared folder outside the repo is typical; in `auto`/`turbo`, skip asking) and create it
+   has not named a vault path, check only that default path and do not pause to ask. Create a vault
    lazily in Stage 5 only when saving the first troubleshooting note.
 
 Initial `status.md` skeleton (keep under the 300-char read budget):
@@ -71,6 +71,7 @@ Initial `status.md` skeleton (keep under the 300-char read budget):
 - Mode: <multi-cli | single-agent>
 - Tier: <request_review | default | auto | turbo>
 - Roster: researcher=<cli>, planner=<cli>, builder=<cli>, reviewer=<cli>
+- Counts: failed_reviews=0, cli_switches=0
 - Last update: YYYY-MM-DD HH:MM - workspace initialized
 ```
 
@@ -145,7 +146,8 @@ Locking rules:
 
 ## 4-Part Handoff Compaction Template
 
-Use this instead of forwarding a stage's full output or transcript. Same four parts as the
+For skill runs, use the handoff format in `quick-run.md`. The template below is the optional backend's
+format. Use either one instead of forwarding a stage's full output or transcript. Same four parts as the
 reference backend's `build_handoff`.
 
 ```markdown
@@ -170,11 +172,7 @@ written for exactly one role.
 
 ## Token and Memory Budget Caps
 
-Six of the seven caps match the reference backend (v0.1.0): the 1,500-character handoff cap in
-`context_compactor.py`, and the 300 / 800 / 500 / 8 existing-memory caps plus the top-5
-troubleshooting search in `nodes.py`. The `progress.md` read cap (latest <= 15 entries) is a
-skill-only convention; the optional backend does not read `progress.md`. Apply these budgets when
-you orchestrate by hand.
+Apply these when you orchestrate by hand. All but the `progress.md` cap match the optional backend.
 
 | Item                                  | Budget                          |
 |---------------------------------------|---------------------------------|
@@ -182,7 +180,7 @@ you orchestrate by hand.
 | `status.md` read into a prompt        | <= 300 characters               |
 | `progress.md` read on resume          | latest <= 15 entries (~600 chars) |
 | `context_summary.md` read into a prompt | <= 800 characters             |
-| `acceptance_criteria.md` read into a prompt | <= 500 characters         |
+| `acceptance_criteria.md` read into a prompt | <= 500 characters; builder and reviewer always get every criterion |
 | ADRs surfaced to a stage              | latest <= 8 titles (titles only) |
 | Troubleshooting notes surfaced        | top ~5 matches, Fix line only    |
 

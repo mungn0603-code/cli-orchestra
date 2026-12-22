@@ -18,35 +18,12 @@ the **last** JSON object found in the output.
     {"name": "...", "pros": "...", "cons": "..."}
   ],
   "acceptance_criteria": ["Verifiable pass/fail check", "..."],
+  "commands": ["exact test command", "..."],
   "adr": {
     "title": "...",
     "context": "...",
     "decision": "...",
     "rejected_alternatives": "..."
-  }
-}
-```
-
-Concrete example:
-
-```json
-{
-  "summary": "Add a login rate limiter so repeated failed attempts are temporarily blocked.",
-  "why": "Credential-stuffing attempts are currently unbounded; a small in-process limiter fixes this without new infrastructure.",
-  "alternatives": [
-    {"name": "In-process counter", "pros": "No new dependency; simple", "cons": "Resets on restart; not shared across instances"},
-    {"name": "Redis-backed limiter", "pros": "Shared and persistent", "cons": "New service to run and secure"}
-  ],
-  "acceptance_criteria": [
-    "The 6th failed login within 10 minutes for one account returns HTTP 429",
-    "A successful login resets the counter for that account",
-    "tests/auth/test_rate_limit.py covers both cases and passes"
-  ],
-  "adr": {
-    "title": "Use an in-process login rate limiter",
-    "context": "Failed logins are unbounded and the service runs as a single instance.",
-    "decision": "Track failures per account in memory with a 10-minute window.",
-    "rejected_alternatives": "Redis-backed limiter: extra infrastructure not justified at this scale."
   }
 }
 ```
@@ -70,15 +47,18 @@ Examples:
 
 ```json
 {"passed": false, "issues": [
-  "Criterion 2 unmet: the counter is not reset after a successful login (src/auth/limiter.py:41).",
-  "Criterion 3 unmet: tests/auth/test_rate_limit.py has no case for the reset."
+  "BLOCKER: Criterion 2 unmet: the counter is not reset after a successful login (src/auth/limiter.py:41).",
+  "BLOCKER: Criterion 3 unmet: tests/auth/test_rate_limit.py has no case for the reset."
 ]}
 ```
 
 Interpretation rules (as in the reference backend): `passed` counts only if it is exactly
 `true`. Unparseable output is a failed review. If a failed review has no issues listed, record
 "review result could not be parsed" as the issue so the builder still gets feedback.
-Each issue should name the criterion and give evidence.
+Each issue should name the criterion and give evidence. Start it with `BLOCKER:` (a criterion fails, or
+the change adds a correctness, security, data-loss, or regression defect, even if no criterion covers
+it) or `NOTE:` (worth knowing, no rework). When unsure, use `BLOCKER`. `passed` is false if there is any
+`BLOCKER`. Report every `NOTE` to the user.
 
 ## ADR Markdown Template
 
@@ -133,6 +113,20 @@ English, in the four headings and notes stay re-indexable if the optional MCP se
 enabled later. Do not put a second keyword in a heading (for example "Fix and Prevention"),
 because only the first match is used.
 
+## Metrics Log
+
+File: `.ai_workspace/metrics.csv`. The Conductor appends one row per delegated call.
+
+```csv
+time,stage,cli,model,input,cache_write,cache_read,output,seconds,turns,denials,handoff_chars,issues_found,issues_real,ok
+```
+
+- Real input = `input + cache_write + cache_read`. For `claude`, `input_tokens` alone is only the
+  uncached part, often a single digit.
+- `thinking_tokens` is already inside `output_tokens`. Do not add it again.
+- For `agy`, use its own `total_tokens`. Write `N/A` for anything a CLI does not return.
+- Compare runs by real input, turns, denials, and `issues_real / issues_found`, not by text length.
+
 ## User-Facing Gate & Final Report Templates
 
 Use these structured templates whenever communicating with the user so choices are effortless
@@ -154,6 +148,9 @@ to compare and outcomes are backed by real numbers.
 1. <verifiable check 1>
 2. <verifiable check 2>
 
+**Shell commands this approval allows:** <every command, exactly as given; mark deletes and renames>.
+File edits, and `rm` or `sed` on files inside the project, will run without another prompt.
+
 **Reply with one choice:** `approve` (start build) · `revise: <feedback>` · `cancel`
 ```
 
@@ -171,7 +168,9 @@ to compare and outcomes are backed by real numbers.
 | Review loops | <count> (verdict: <passed/failed>) |
 | Troubleshooting notes matched | <count> |
 | Handoff compaction | <raw chars -> compacted chars, or N/A> |
-| Delegated CLI time / tokens | <sum from CLI JSON output, or N/A in single-agent mode> |
+| Delegated CLI time / turns / denials | <sums from `metrics.csv`, or N/A> |
+| Tokens: input incl. cache / output | <sums from `metrics.csv`, or N/A> |
+| Reviewer precision | <issues_real / issues_found, or N/A> |
 
 - **Caveats / unresolved:** <items, or "none">
 - **Next step:** Reply `commit` to stage/commit, or tell me what to adjust next.

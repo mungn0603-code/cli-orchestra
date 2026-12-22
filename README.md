@@ -10,9 +10,9 @@
 
 Start in 30 seconds by dropping a zero-dependency **Agent Skill** into Claude Code, Antigravity, Codex, or Cursor. Whenever you want stricter code-enforced state machines and restartable checkpoints, plug into the optional **Python backend**.
 
-| Zero Extra API Cost | -38.4% Tokens | -50% Human Handoffs | 80 Automated Tests |
-| :---: | :---: | :---: | :---: |
-| Uses your existing CLI subscriptions | Live `claude` + `agy` E2E run | 6 pauses → 3 pauses | `ruff` 0 issues, MIT |
+| Zero Extra API Cost | -50% Human Handoffs | 80 Automated Tests |
+| :---: | :---: | :---: |
+| Uses your existing CLI subscriptions | 6 pauses → 3 pauses | `ruff` 0 issues, MIT |
 
 <p align="center">
   <img src="docs/assets/plan-gate-demo.png" alt="cli-orchestra Plan Gate decision card showing the why, alternatives comparison table, and pass/fail acceptance criteria before any file is edited" width="900" />
@@ -109,7 +109,7 @@ When `cli-orchestra` pauses for your input or finishes a run, it does not dump a
 **2) At Completion — review real numbers:**
 ```text
 [Result: Completed · Review Passed]
-- CLI duration: 84,161 ms   | Tokens: 32,225
+- CLI duration: 84,161 ms   | Tokens (cache excluded): 32,225
 - Human pauses: 3           | Past pitfall notes matched: 1
 - Handoff compaction: 4,482 chars → 2,942 chars (-34.4%)
 ```
@@ -120,7 +120,7 @@ When `cli-orchestra` pauses for your input or finishes a run, it does not dump a
 
 ### Option A: Agent Skill (Recommended — 30 seconds, zero dependencies)
 
-The skill is pure Markdown (6 Markdown files + `LICENSE`, `SKILL.md` 242 lines, no scripts, no database, `agentskills.io` compatible).
+The skill is pure Markdown (8 Markdown files + `LICENSE`, `SKILL.md` 178 lines, no scripts, no database, `agentskills.io` compatible).
 
 1. **Install the skill** (pick whichever is easiest):
    - **One-line CLI (`skills.sh` — works across Claude Code, Codex, Cursor, Antigravity, etc.):**
@@ -179,7 +179,7 @@ Pick how closely you want to supervise each run. If you don't specify one, `defa
 | `request_review` | **4 pauses** — after research, plan, build, and before finalize | First-time runs or high-stakes changes |
 | `default` *(recommended)* | **1 pause** — Plan Gate only | Everyday feature work |
 | `auto` | **0 planned pauses** — still writes acceptance criteria & ADR | Routine tasks you trust |
-| `turbo` | `auto` + auto-edit permissions on `claude` build *(best-effort, `claude` only)* | Fast isolated experiments (not recommended for sensitive repos) |
+| `turbo` | `auto` + wider `claude` build permissions (`--permission-mode auto`) *(best-effort, `claude` only)* | Fast isolated experiments (not recommended for sensitive repos) |
 
 **Safety guardrails that stay on in every mode:**
 - **Never commits or pushes on its own:** `git commit`, `git push`, `git merge`, and PR creation are blocked unless you explicitly ask in chat (and `turbo` adds `--disallowedTools` git-write blocks plus post-build `HEAD` detection).
@@ -193,19 +193,18 @@ Pick how closely you want to supervise each run. If you don't specify one, `defa
 
 We didn't rely on mocked tests alone. We ran two real-world verifications:
 
-1. **Live 2-CLI 5-stage run (`claude` 2.1.337 + `agy` 1.5.25, `default` mode):** In an isolated Git repo (`calc.py` + `test_calc.py`), we asked `cli-orchestra` to add a `multiply(a, b)` function with unit tests (`test_multiply`). Running it live exposed two real CLI bugs (a `Bash` permission loop and a silent empty response in `agy` read-only mode). Fixing both cut tokens by **38.4%** and human pauses by **50%**:
+1. **Live 2-CLI 5-stage run (`claude` 2.1.337 + `agy` 1.5.25, `default` mode):** In an isolated Git repo (`calc.py` + `test_calc.py`), we asked `cli-orchestra` to add a `multiply(a, b)` function with unit tests (`test_multiply`). Running it live exposed two real CLI bugs (a `Bash` permission loop and a silent empty response in `agy` read-only mode). Fixing both cut human pauses by **50%**:
 
 | Metric | Before Fixes (Run #1) | After Fixes (Run #3) | Impact |
 | :--- | :---: | :---: | :---: |
 | Final verdict | Failed review (`accepted_with_issues`) | **Completed · Review passed** (`pytest` 2/2) | Full 5-stage pass |
-| Total tokens | 52,317 | **32,225** | **-38.4%** |
 | Human pauses | 6 | **3** | **-50%** |
 | Handoff compaction | — | 4,482 → **2,942 chars** | **34.4% smaller** |
 | Past pitfall reuse | — | **1 troubleshooting note matched** | Prevented repeat issue |
 
 2. **All 4 autonomy modes live benchmark (`claude` 2.1.337 + `agy` 1.5.28, same task):** Every mode passed all 5 stages, passed cross-model review on the first try, passed independent `pytest` (`2/2`), kept `git HEAD` untouched (zero accidental commits), and compressed handoffs by **37.8–41.6%**:
 
-| Mode | Human Pauses (Gates + Perms) | Wall Time (CLI Sum) | Tokens | Handoff Compaction | Verdict & Git Safety |
+| Mode | Human Pauses (Gates + Perms) | Wall Time (CLI Sum) | Tokens (cache excluded) | Handoff Compaction | Verdict & Git Safety |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | `request_review` | **6** (4 + 2) | 90.4s (71.8s) | 27,737 | 39.4% | Passed · 0 commits |
 | `default` *(recommended)* | **3** (1 + 2) | 101.8s (83.3s) | **22,615** | **41.6%** | Passed · 0 commits |
@@ -213,6 +212,10 @@ We didn't rely on mocked tests alone. We ran two real-world verifications:
 | `turbo` | **0** (0 + 0) | **75.7s** (58.8s) | 37,925 | 39.4% | Passed · 0 commits |
 
 3. **Skill dry-runs & automated suite:** Tested 2 scenarios against the Markdown skill (`3-CLI` role split with `agy` + `claude` + `codex` in 11.6s, and an HTTP 429 quota-limit switch clearing stale model/session in 7.8s), plus **80 automated tests passing**, `ruff` 0 issues, and a `27.2KB` zero-dependency ZIP (`SKILL.md` 242 lines, 6 Markdown files + `LICENSE`, 0 security findings).
+
+4. **Skill 0.2.0 vs the previous skill (`claude` only):** On two small Python tasks that were not used to tune the skill, input tokens including cache fell by about **35%** on average (673K → 437K per run; 6 runs before, 12 after). Single runs overlap (before 564K to 905K, after 330K to 692K). Hidden answer checks were similar, not proven equal: 5 of 6 runs were perfect before, 9 of 12 after, and every miss was the same ambiguous input check. `agy` was not part of this measurement.
+
+*Token note: token counts in item 2 leave out cached input, so they understate real usage. An earlier "-38.4% tokens" claim was removed for the same reason.*
 
 *Scope note: The live benchmarks are from isolated runs of a small coding task. Full step-by-step evidence is in [02 Live E2E](docs/research/02-live-e2e-verification.md), [03 Skill Dry-Run](docs/research/03-skill-dry-run.md), and [04 4-Mode Benchmark](docs/research/04-autonomy-modes-benchmark.md).*
 
