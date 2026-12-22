@@ -1,10 +1,32 @@
 # Agensi listing text
 
-Copy each block into the matching field at <https://www.agensi.io/skills/cli-orchestra>. Upload the skill package again at the same time: the page still describes the 0.1.0 package (7 files, 27.2KB).
+Copy each block into the matching field of the listing's edit page (Creator Studio → Skills), or have an agent connected to the Agensi MCP server submit it with `update_skill`. Upload the 0.2.1 package at the same time: checked on 2026-12-22, the page still serves 0.1.0.
+
+Agensi rules that shaped this text ([submit](https://www.agensi.io/docs/submit-from-your-agent), [updates](https://www.agensi.io/docs/updates)): no links to other websites in listing text, summary up to 300 characters, and a version number higher than the live one.
+
+## Version and changelog
+
+> 0.2.1
+
+> Shorter instructions. The plan is now the first result you see. A usage-limit card lets you switch, wait, or cancel. Old rules and old summaries are re-read when the skill or project changes. Removed since 0.1.0: benchmark web lookups, the engine download steps, and AGENTS.md creation.
 
 ## Tagline
 
 > Get an approved plan before any code changes, and keep going when one AI subscription hits its limit.
+
+## What it does
+
+- Shows a plan with pass/fail criteria before any project file changes
+- Splits research, planning, building, and review across the AI CLIs you already have, or runs them in one AI
+- Saves progress in a project folder so a new chat or another AI can continue
+- Stops at a usage limit and asks you to switch, wait, or cancel
+- Checks the result against the criteria you approved
+
+## Who it's for
+
+- **Developers with two or more AI subscriptions:** get a second model to review the work. Try: "Fix the login bug with cli-orchestra. Show me the plan first."
+- **Anyone who hits usage limits mid-task:** continue from saved files. Try: "Continue with cli-orchestra."
+- **People who want to approve before code changes:** read the plan, then decide. Try: "Add a shipping calculator with cli-orchestra, and stop after the plan."
 
 ## About this skill
 
@@ -58,13 +80,13 @@ Only in `.ai_workspace/` in your project. Delete that folder to erase it. Your c
 1. **Warning:** three medium findings: reading outside web content (W011), an outside dependency (W012), and changing system settings (W013).
 2. **Cause:** the December 11 version told the AI to check benchmark web pages, clone and install the optional engine, and write `AGENTS.md`. All three were removed on December 18. skills.sh still shows the December 11 scan.
 3. **Other scans of the December 11 version:** Socket Pass, Gen Agent Trust Hub Pass, Agensi passed. Checked on 2026-12-22.
-4. **Check it yourself:** <https://www.skills.sh/mungn0603-code/cli-orchestra/cli-orchestra/security/snyk>
+4. **Check it yourself:** open this skill's page on skills.sh and select Snyk.
 
 ## When a CLI hits its limit (gallery image: `docs/assets/handoff-demo.png`)
 
 > Your state is saved in `.ai_workspace/`. Reply `switch: claude`, `wait`, or `cancel`. Coming back later? Open the same folder and say "continue with cli-orchestra".
 >
-> To update, download the latest version from this page or run `npx skills update cli-orchestra`.
+> Updates: an agent connected to Agensi always loads the latest approved version. If you installed with npx, run `npx skills update cli-orchestra`.
 
 ## Known limitations
 
@@ -75,6 +97,7 @@ Only in `.ai_workspace/` in your project. Delete that folder to erase it. Your c
 | Now | Change to |
 | :--- | :--- |
 | Requires Python, Git | No Python. Git recommended |
+| Technical details: "Gemini CLI, etc.", "5-stage gated pipeline" | "Claude Code, Antigravity CLI, etc."; the rest can stay |
 | Example session assigns Gemini to three roles | Use `agy` (Antigravity); `gemini` refuses personal accounts |
 | "Spreads work … to avoid hitting daily usage limits" | "Hands work to another AI you own when one hits its limit" |
 | FAQ: continues "without losing context or progress" | "Continues from the saved files. The old conversation does not carry over" |
