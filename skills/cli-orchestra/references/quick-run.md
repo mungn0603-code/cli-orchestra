@@ -68,12 +68,12 @@ an old handoff.
 
 | File | Write it | Content |
 |---|---|---|
-| `status.md` | init, every stage change | mode, roster, tier, stage, failed reviews, CLI switches |
+| `status.md` | init, every stage change | skill digest, mode, roster, tier, stage, failed reviews, CLI switches |
 | `board.md` | after plan, finalize | task table: id, owned files, state |
 | `progress.md` | after every stage | append: date, stage, decision, snapshot hash |
 | `acceptance_criteria.md` | after plan | numbered criteria and the test command |
 | `adr/NNNN-<slug>.md` | after plan | Status, Date, Context, Decision, Rejected Alternatives |
-| `context_summary.md` | finalize | at most 800 characters for the next session |
+| `context_summary.md` | finalize | `Source: <git HEAD or non-git>`, then at most 800 characters for the next session |
 | `metrics.csv` | after every delegated call | one row per call, header below |
 
 ```csv
