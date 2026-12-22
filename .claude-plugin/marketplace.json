@@ -6,13 +6,13 @@
   },
   "metadata": {
     "description": "Zero-extra-API multi-CLI orchestration skill and optional LangGraph engine for subscription AI CLIs.",
-    "version": "0.2.0"
+    "version": "0.2.1"
   },
   "plugins": [
     {
       "name": "cli-orchestra",
-      "description": "Orchestrate local subscription AI CLIs (Claude Code, Antigravity, Codex, Gemini, Copilot, OpenCode, Cursor) into 4 roles with Plan Gate, cross-model review, compounding pitfall notes, and 4-tier autonomy — zero extra API billing.",
-      "version": "0.2.0",
+      "description": "Runs multi-step coding work as research, plan, build, and review across the AI CLIs you already subscribe to, or inside one agent. Use it to get an approved plan before code or to hand work over when a CLI hits its limit. Edits nothing before you approve (default mode). Never commits or pushes unless told to; not for one-line edits.",
+      "version": "0.2.1",
       "author": {
         "name": "mungn0603-code"
       },

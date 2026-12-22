@@ -55,7 +55,7 @@ specified their roster and tier. Every step is **idempotent**: create only what 
    - `<project>/.ai_workspace/adr/`
 2. Ensure skeleton files exist (create only if absent):
    - `.ai_workspace/board.md`: header 2 lines only (column header + divider, no sample rows)
-   - `.ai_workspace/status.md`: initial 6-line skeleton (template below)
+   - `.ai_workspace/status.md`: initial 7-line skeleton (template below)
    - `.ai_workspace/progress.md`: append-only ledger header (template below)
 3. Check `.gitignore` (git repos only): if inside a git repo and `.ai_workspace/` is not listed,
    show the user the line to add and ask before editing `.gitignore`. Skip outside a git repo.
@@ -67,6 +67,7 @@ Initial `status.md` skeleton (keep under the 300-char read budget):
 
 ```markdown
 # Status
+- Skill: <metadata.digest from SKILL.md>
 - Stage: init
 - Mode: <multi-cli | single-agent>
 - Tier: <request_review | default | auto | turbo>

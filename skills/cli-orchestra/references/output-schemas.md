@@ -154,6 +154,36 @@ File edits, and `rm` or `sed` on files inside the project, will run without anot
 **Reply with one choice:** `approve` (start build) · `revise: <feedback>` · `cancel`
 ```
 
+**First plan only.** If `progress.md` shows no earlier plan in this project, add this below the choices,
+in the user's language. It is optional: never wait for it, repeat it, or send anything yourself.
+
+```markdown
+---
+First plan shown, so the install works. Where did you get stuck, if anywhere? One line is enough.
+`Environment:` <OS, AI tool, version> · `Task given:` <one line> · `Stuck at:` <step, or "nowhere">
+Nothing is sent automatically. To share it, use the "First run" form in the project's README.
+```
+
+### CLI Limit Card
+
+Use it for a quota, login, or timeout failure. Fill in only what the CLI reported.
+
+```markdown
+### Paused: `<cli>` hit its <usage limit | login | time limit>
+- **Stopped at:** stage <n>/5 (<stage>). Reset time: <as reported, or "not reported">
+- **Saved:** `.ai_workspace/` (`status.md`, `progress.md`, `<pending handoff file>`)
+
+| Option | Pros | Cons |
+| :--- | :--- | :--- |
+| **`switch: <other cli>`** | Continues now from the saved handoff | Does not see the old conversation; switch <n> of 2 |
+| `wait` | Same CLI, no change of model | Work stops until the limit resets |
+
+**Reply with one choice:** `switch: <cli>` · `wait` · `cancel`
+**Coming back later?** Open this folder and say "continue with cli-orchestra".
+```
+
+If the switch would make the builder and reviewer the same model, say so and offer another reviewer.
+
 ### Final Quantitative Report
 
 ```markdown
