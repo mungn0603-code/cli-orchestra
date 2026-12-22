@@ -137,9 +137,18 @@ When a subscription CLI runs out of quota, the skill saves its state to `.ai_wor
 
 Eight Markdown files and a `LICENSE`. No scripts, no database.
 
+#### First: why does it need permissions?
+
+1. **What it does:** instructions that keep your AI to research → plan → approval → build → review.
+2. **Why:** the terminal runs your installed AI CLIs and tests; file access writes the code you approved and `.ai_workspace/`; the network is used by each AI CLI to reach its own provider.
+3. **What it does not do:** it sends nothing to the author, and it does not commit, push, or widen permissions unless you say so. The provider of each AI you assign does receive the task and parts of your code.
+4. **How to check after installing:** in the same folder, `grep -rnE "https?://|curl|wget" .claude/skills/cli-orchestra` prints one line, the repository address. `git status` shows which files changed.
+
+These are instructions, so an AI can still break them. The one limit enforced by code is the block on Git writes in `claude` build calls. Back up important repositories first. The `skills` installer sends its own install statistics; `--no-telemetry` turns that off.
+
 #### 1. Install and check
 
-Run this in a terminal in your project folder. It needs Node.js.
+Run this in a terminal in your project folder. It needs Node.js 22.20 or later (check with `node -v`).
 
 ```bash
 npx skills add mungn0603-code/cli-orchestra
@@ -172,7 +181,20 @@ If the plan appeared, setup is done. Reply `approve` to build it or `cancel` to 
 >
 > 1–2 installs, counted from marketplace downloads · no first-run notes yet; the first one will be posted as written. (2026-12-22)
 
-#### 3. Before you install
+#### 3. If you get stuck
+
+| Symptom | Fix |
+| :--- | :--- |
+| `npx` is not found, or a Node version error appears | Install [Node.js](https://nodejs.org) 22.20 or later and open a new terminal |
+| ① prints `No project skills found` | Run it again in the project folder where you installed the skill. For a global install, use `npx skills list -g` |
+| ② does not list the skill | Fully restart your AI tool in that folder and open a new chat |
+| ④ answers without a plan | Start the request with `Run this with the cli-orchestra skill` and send it in a new chat |
+| A login error appears | Open that AI CLI in a terminal, log in, and send the request again |
+| A usage limit is reached | Reply `switch: <another AI>`, `wait`, or `cancel`. [Details](#when-a-cli-hits-its-limit) |
+
+Still stuck? [Leave one line about where](https://github.com/mungn0603-code/cli-orchestra/issues/new?template=first-run.yml).
+
+#### 4. Supported scope and removal
 
 **Supported CLIs and versions checked**
 
@@ -229,18 +251,7 @@ Remove-Item -Recurse -Force .ai_workspace   # delete progress (Windows)
 
 If you agreed to save a troubleshooting note, delete the folder you chose (`memory_vault/troubleshooting/`) separately.
 
-#### 4. Permissions and security
-
-**Why does it need permissions?**
-
-1. **What it does:** instructions that keep your AI to research → plan → approval → build → review.
-2. **Why:** the terminal runs your installed AI CLIs and tests; file access writes the code you approved and `.ai_workspace/`; the network is used by each AI CLI to reach its own provider.
-3. **What it does not do:** it sends nothing to the author, and it does not commit, push, or widen permissions unless you say so. The provider of each AI you assign does receive the task and parts of your code.
-4. **How to check:** `grep -rnE "https?://|curl|wget" .claude/skills/cli-orchestra` prints one line, the repository address. `git status` shows which files changed.
-
-These are instructions, so an AI can still break them. The one limit enforced by code is the block on Git writes in `claude` build calls. Back up important repositories first. The `skills` installer sends its own install statistics; `--no-telemetry` turns that off.
-
-**Why skills.sh shows a Snyk Warn** (checked 2026-12-22)
+#### 5. Why skills.sh shows a Snyk Warn (checked 2026-12-22)
 
 1. **The warning:** three medium findings: reading outside web content (W011), downloading outside code (W012), and changing system settings (W013).
 2. **The cause:** the December 11 version told the AI to check benchmark web pages, `git clone` and `pip install` the optional engine, create `AGENTS.md`, and run a Git rollback. All of these were removed on December 18, but skills.sh still shows the December 11 scan. There is no rescan result yet.
