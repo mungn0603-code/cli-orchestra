@@ -8,11 +8,11 @@
 
 `cli-orchestra` splits multi-step coding work into four clear roles — **Researcher, Planner, Builder, and Reviewer** — coordinated through a tiny Markdown workspace (`.ai_workspace/`) inside your project. Instead of dumping long chat transcripts across sessions, each AI passes a short, structured handoff, and only pauses to ask you when it actually matters (plan approval, extra permissions, or hitting a quota limit).
 
-Start in 30 seconds by dropping a zero-dependency **Agent Skill** into Claude Code, Antigravity, Codex, or Cursor. Whenever you want stricter code-enforced state machines and restartable checkpoints, plug into the optional **Python backend**.
+It is a zero-dependency **Agent Skill** that installs with one command into Claude Code and other AI tools. Whenever you want stricter code-enforced state machines and restartable checkpoints, plug into the optional **Python backend**.
 
-| Zero Extra API Cost | -38.4% Tokens | -50% Human Handoffs | 80 Automated Tests |
-| :---: | :---: | :---: | :---: |
-| Uses your existing CLI subscriptions | Live `claude` + `agy` E2E run | 6 pauses → 3 pauses | `ruff` 0 issues, MIT |
+| Zero Extra API Cost | -50% Human Handoffs | 92 Automated Tests |
+| :---: | :---: | :---: |
+| Uses your existing CLI subscriptions | 6 pauses → 3 pauses | `ruff` 0 issues, MIT |
 
 <p align="center">
   <img src="docs/assets/plan-gate-demo.png" alt="cli-orchestra Plan Gate decision card showing the why, alternatives comparison table, and pass/fail acceptance criteria before any file is edited" width="900" />
@@ -109,45 +109,178 @@ When `cli-orchestra` pauses for your input or finishes a run, it does not dump a
 **2) At Completion — review real numbers:**
 ```text
 [Result: Completed · Review Passed]
-- CLI duration: 84,161 ms   | Tokens: 32,225
+- CLI duration: 84,161 ms   | Tokens (cache excluded): 32,225
 - Human pauses: 3           | Past pitfall notes matched: 1
 - Handoff compaction: 4,482 chars → 2,942 chars (-34.4%)
 ```
 
 ---
 
+## When a CLI Hits Its Limit
+
+When a subscription CLI runs out of quota, the skill saves its state to `.ai_workspace/` and stops. It asks before switching to another AI, and even a new chat can continue from that folder alone.
+
+<p align="center">
+  <img src="docs/assets/handoff-demo.png" alt="Simulation: agy hits its usage limit and stops, then a new Claude Code chat reads the files left in the workspace folder and continues to the plan" width="900" />
+</p>
+
+- **Replies at the limit:** `switch: claude` (continue with another AI) · `wait` (until it resets) · `cancel`
+- **Coming back later:** open the same folder and say "continue with cli-orchestra".
+- **Update:** `npx skills update cli-orchestra`. After an update, the next run drops the old rules and reads the new documents.
+- **What does not carry over:** the conversation with the previous AI. Only the saved files do.
+
+---
+
 ## Quick Start
 
-### Option A: Agent Skill (Recommended — 30 seconds, zero dependencies)
+### Option A: Agent Skill (Recommended)
 
-The skill is pure Markdown (6 Markdown files + `LICENSE`, `SKILL.md` 242 lines, no scripts, no database, `agentskills.io` compatible).
+Eight Markdown files and a `LICENSE`. No scripts, no database.
 
-1. **Install the skill** (pick whichever is easiest):
-   - **One-line CLI (`skills.sh` — works across Claude Code, Codex, Cursor, Antigravity, etc.):**
-     ```bash
-     npx skills add mungn0603-code/cli-orchestra
-     ```
-   - **Claude Code Plugin Marketplace:**
-     ```text
-     /plugin marketplace add mungn0603-code/cli-orchestra
-     /plugin install cli-orchestra@cli-orchestra
-     ```
-   - **Manual copy** (or unzip `cli-orchestra-skill.zip` from [GitHub Releases](https://github.com/mungn0603-code/cli-orchestra/releases)):
-     ```bash
-     cp -r skills/cli-orchestra ~/.claude/skills/cli-orchestra
-     ```
-     *(PowerShell)*
-     ```powershell
-     Copy-Item -Recurse skills\cli-orchestra "$env:USERPROFILE\.claude\skills\cli-orchestra"
-     ```
-2. **Start a new agent chat** and paste a prompt:
-   ```text
-   Run this task with the cli-orchestra skill in default mode.
-   Request: Add a rate limiter to the login endpoint with unit tests.
-   Show me the plan and acceptance criteria first before touching any files.
-   ```
+#### First: why does it need permissions?
 
-> New to terminals or coding tools? Check the plain-language walkthrough: [Non-Developer Guide (Korean)](docs/guides/non-developer-guide.md).
+1. **What it does:** instructions that keep your AI to research → plan → approval → build → review.
+2. **Why:** the terminal runs your installed AI CLIs and tests; file access writes the code you approved and `.ai_workspace/`; the network is used by each AI CLI to reach its own provider.
+3. **What it does not do:** it sends nothing to the author, and it does not commit, push, or widen permissions unless you say so. The provider of each AI you assign does receive the task and parts of your code.
+4. **How to check after installing:** in the same folder, `grep -rnE "https?://|curl|wget" .claude/skills/cli-orchestra` prints one line, the repository address. `git status` shows which files changed.
+
+These are instructions, so an AI can still break them. The one limit enforced by code is the block on Git writes in `claude` build calls. Back up important repositories first. The `skills` installer sends its own install statistics; `--no-telemetry` turns that off.
+
+#### 1. Install and check
+
+Run this in a terminal in your project folder. It needs Node.js 22.20 or later (check with `node -v`).
+
+```bash
+npx skills add mungn0603-code/cli-orchestra
+```
+
+| Check | Run (Claude Code) | What you should see |
+| :--- | :--- | :--- |
+| ① Installed | Terminal: `npx skills list` (add `-g` for a global install) | `cli-orchestra` |
+| ② Loaded | New chat: `/skills` | `cli-orchestra` in the list |
+| ③ Approved | Chat: `/permissions` | No rule is needed in advance. Only what you allowed with "don't ask again" appears |
+| ④ Working now | The **first-run prompt** below | A plan with pass/fail criteria |
+
+In other AI tools, checks ① and ④ are enough.
+
+#### 2. First run: seeing the plan is success
+
+Paste this into a new chat. One AI is enough.
+
+```text
+Run this with the cli-orchestra skill. One AI (single-agent), default mode.
+Request: pick one function in this project that has no test and add a test for it.
+Stop after showing the plan and acceptance criteria. Do not edit project files before I approve.
+```
+
+If the plan appeared, setup is done. Reply `approve` to build it or `cancel` to stop.
+
+> **Where did you get stuck? One line is enough.** [Leave a first-run note](https://github.com/mungn0603-code/cli-orchestra/issues/new?template=first-run.yml) (needs a GitHub account)
+>
+> `Environment:` Windows 11, Claude Code 2.1.355 · `Task given:` add one test · `Stuck at:` nowhere
+>
+> 1–2 installs, counted from marketplace downloads · no first-run notes yet; the first one will be posted as written. (2026-12-22)
+
+#### 3. If you get stuck
+
+| Symptom | Fix |
+| :--- | :--- |
+| `npx` is not found, or a Node version error appears | Install [Node.js](https://nodejs.org) 22.20 or later and open a new terminal |
+| ① prints `No project skills found` | Run it again in the project folder where you installed the skill. For a global install, use `npx skills list -g` |
+| ② does not list the skill | Fully restart your AI tool in that folder and open a new chat |
+| ④ answers without a plan | Start the request with `Run this with the cli-orchestra skill` and send it in a new chat |
+| A login error appears | Open that AI CLI in a terminal, log in, and send the request again |
+| A usage limit is reached | Reply `switch: <another AI>`, `wait`, or `cancel`. [Details](#when-a-cli-hits-its-limit) |
+
+Still stuck? [Leave one line about where](https://github.com/mungn0603-code/cli-orchestra/issues/new?template=first-run.yml).
+
+#### 4. Supported scope and removal
+
+**Supported CLIs and versions checked**
+
+| CLI | Versions checked | How far it was checked |
+| :--- | :--- | :--- |
+| `claude` | 2.1.337 · 2.1.355 | All 5 stages (Python engine) · plan shown with skill 0.2.1 |
+| `agy` | 1.5.25 · 1.5.28 | All 5 stages (Python engine). Not checked since skill 0.2 |
+| `copilot` | Not recorded | Options checked with `--help` only |
+| `codex` · `opencode` · `cursor-agent` | None | Official docs only. `--help` is checked before the first call |
+| `gemini` | 0.73.0 | Refuses to run on personal subscription accounts. Use `agy` |
+
+**Expected output** (shortened and translated from a real run of the first-run prompt)
+
+```text
+### Plan Approval Needed
+- Summary: Add tests for parse_price in shop.py.
+| Option | Pros | Cons |
+| A. Valid + invalid input (recommended) | Covers error behavior | Locks in the current ValueError |
+| B. Valid input only | Shortest | Misses changes in error behavior |
+Acceptance criteria: 1. "12,300원" -> 12300 ...  2. "무료" raises ValueError ...
+Commands this approval allows: python3 -m pytest -q
+Reply with one choice: approve · revise: <feedback> · cancel
+```
+
+**Expected time**
+
+| Step | Measured | Conditions |
+| :--- | :--- | :--- |
+| Install | About 2 s | Linux, `skills` 1.12.2, one run. The first `npx` download takes longer |
+| To the first plan | 25–26 s | Two-file repo, Claude Code 2.1.355, two runs. Time spent answering prompts excluded |
+| All 5 stages | 76–109 s | Adding one function, Python engine, one run per mode |
+
+Larger repositories take longer.
+
+**Not supported**
+
+- Web chats that cannot read and write files
+- Switching to another AI without asking, or moving a conversation between CLIs
+- Using a CLI you have no subscription for
+- One-line edits and simple questions (asking your AI directly is faster)
+
+**Where context is stored, and how to delete it**
+
+Progress is stored only in `.ai_workspace/` in your project. Deleting it means a run can no longer be resumed; your code stays.
+
+```bash
+rm -rf .ai_workspace                 # delete progress (macOS / Linux)
+npx skills remove cli-orchestra      # remove the skill
+```
+
+```powershell
+Remove-Item -Recurse -Force .ai_workspace   # delete progress (Windows)
+```
+
+If you agreed to save a troubleshooting note, delete the folder you chose (`memory_vault/troubleshooting/`) separately.
+
+#### 5. Why skills.sh shows a Snyk Warn (checked 2026-12-22)
+
+1. **The warning:** three medium findings: reading outside web content (W011), downloading outside code (W012), and changing system settings (W013).
+2. **The cause:** the December 11 version told the AI to check benchmark web pages, `git clone` and `pip install` the optional engine, create `AGENTS.md`, and run a Git rollback. All of these were removed on December 18, but skills.sh still shows the December 11 scan. There is no rescan result yet.
+3. **Other scans:** Socket Pass · Gen Agent Trust Hub Pass · Agensi passed. These also cover the version from around December 11. Gen passed it while noting that it runs local CLIs and reads project files.
+4. **Check it yourself:** read the [Snyk](https://www.skills.sh/mungn0603-code/cli-orchestra/cli-orchestra/security/snyk), [Socket](https://www.skills.sh/mungn0603-code/cli-orchestra/cli-orchestra/security/socket), and [Gen](https://www.skills.sh/mungn0603-code/cli-orchestra/cli-orchestra/security/agent-trust-hub) reports, or run `grep -rnE "git clone|pip install|AGENTS.md" .claude/skills/cli-orchestra`. It should print only two lines, both saying not to create `AGENTS.md`.
+
+<details>
+<summary>Other ways to install (Claude Code plugin · manual copy)</summary>
+
+**Claude Code plugin marketplace**
+
+```text
+/plugin marketplace add mungn0603-code/cli-orchestra
+/plugin install cli-orchestra@cli-orchestra
+```
+
+**Manual copy** (from a downloaded copy of this repository)
+
+```bash
+cp -r skills/cli-orchestra ~/.claude/skills/cli-orchestra
+```
+
+```powershell
+Copy-Item -Recurse skills\cli-orchestra "$env:USERPROFILE\.claude\skills\cli-orchestra"
+```
+
+</details>
+
+> New to terminals? Start with the [Non-Developer Guide (Korean)](docs/guides/non-developer-guide.md).
 
 ---
 
@@ -179,7 +312,7 @@ Pick how closely you want to supervise each run. If you don't specify one, `defa
 | `request_review` | **4 pauses** — after research, plan, build, and before finalize | First-time runs or high-stakes changes |
 | `default` *(recommended)* | **1 pause** — Plan Gate only | Everyday feature work |
 | `auto` | **0 planned pauses** — still writes acceptance criteria & ADR | Routine tasks you trust |
-| `turbo` | `auto` + auto-edit permissions on `claude` build *(best-effort, `claude` only)* | Fast isolated experiments (not recommended for sensitive repos) |
+| `turbo` | `auto` + wider `claude` build permissions (`--permission-mode auto`) *(best-effort, `claude` only)* | Fast isolated experiments (not recommended for sensitive repos) |
 
 **Safety guardrails that stay on in every mode:**
 - **Never commits or pushes on its own:** `git commit`, `git push`, `git merge`, and PR creation are blocked unless you explicitly ask in chat (and `turbo` adds `--disallowedTools` git-write blocks plus post-build `HEAD` detection).
@@ -193,26 +326,29 @@ Pick how closely you want to supervise each run. If you don't specify one, `defa
 
 We didn't rely on mocked tests alone. We ran two real-world verifications:
 
-1. **Live 2-CLI 5-stage run (`claude` 2.1.337 + `agy` 1.5.25, `default` mode):** In an isolated Git repo (`calc.py` + `test_calc.py`), we asked `cli-orchestra` to add a `multiply(a, b)` function with unit tests (`test_multiply`). Running it live exposed two real CLI bugs (a `Bash` permission loop and a silent empty response in `agy` read-only mode). Fixing both cut tokens by **38.4%** and human pauses by **50%**:
+1. **Live 2-CLI 5-stage run (`claude` 2.1.337 + `agy` 1.5.25, `default` mode):** In an isolated Git repo (`calc.py` + `test_calc.py`), we asked `cli-orchestra` to add a `multiply(a, b)` function with unit tests (`test_multiply`). Running it live exposed two real CLI bugs (a `Bash` permission loop and a silent empty response in `agy` read-only mode). Fixing both cut human pauses by **50%**:
 
 | Metric | Before Fixes (Run #1) | After Fixes (Run #3) | Impact |
 | :--- | :---: | :---: | :---: |
 | Final verdict | Failed review (`accepted_with_issues`) | **Completed · Review passed** (`pytest` 2/2) | Full 5-stage pass |
-| Total tokens | 52,317 | **32,225** | **-38.4%** |
 | Human pauses | 6 | **3** | **-50%** |
 | Handoff compaction | — | 4,482 → **2,942 chars** | **34.4% smaller** |
 | Past pitfall reuse | — | **1 troubleshooting note matched** | Prevented repeat issue |
 
 2. **All 4 autonomy modes live benchmark (`claude` 2.1.337 + `agy` 1.5.28, same task):** Every mode passed all 5 stages, passed cross-model review on the first try, passed independent `pytest` (`2/2`), kept `git HEAD` untouched (zero accidental commits), and compressed handoffs by **37.8–41.6%**:
 
-| Mode | Human Pauses (Gates + Perms) | Wall Time (CLI Sum) | Tokens | Handoff Compaction | Verdict & Git Safety |
+| Mode | Human Pauses (Gates + Perms) | Wall Time (CLI Sum) | Tokens (cache excluded) | Handoff Compaction | Verdict & Git Safety |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | `request_review` | **6** (4 + 2) | 90.4s (71.8s) | 27,737 | 39.4% | Passed · 0 commits |
 | `default` *(recommended)* | **3** (1 + 2) | 101.8s (83.3s) | **22,615** | **41.6%** | Passed · 0 commits |
 | `auto` | **2** (0 + 2) | 108.7s (83.8s) | 33,330 | 37.8% | Passed · 0 commits |
 | `turbo` | **0** (0 + 0) | **75.7s** (58.8s) | 37,925 | 39.4% | Passed · 0 commits |
 
-3. **Skill dry-runs & automated suite:** Tested 2 scenarios against the Markdown skill (`3-CLI` role split with `agy` + `claude` + `codex` in 11.6s, and an HTTP 429 quota-limit switch clearing stale model/session in 7.8s), plus **80 automated tests passing**, `ruff` 0 issues, and a `27.2KB` zero-dependency ZIP (`SKILL.md` 242 lines, 6 Markdown files + `LICENSE`, 0 security findings).
+3. **Skill dry-runs & automated suite:** Tested 2 scenarios against the Markdown skill (`3-CLI` role split with `agy` + `claude` + `codex` in 11.6s, and an HTTP 429 quota-limit switch clearing stale model/session in 7.8s), plus **92 automated tests passing** and `ruff` 0 issues.
+
+4. **Skill 0.2.0 vs the previous skill (`claude` only):** On two small Python tasks that were not used to tune the skill, input tokens including cache fell by about **35%** on average (673K → 437K per run; 6 runs before, 12 after). Single runs overlap (before 564K to 905K, after 330K to 692K). Hidden answer checks were similar, not proven equal: 5 of 6 runs were perfect before, 9 of 12 after, and every miss was the same ambiguous input check. `agy` was not part of this measurement.
+
+*Token note: token counts in item 2 leave out cached input, so they understate real usage. An earlier "-38.4% tokens" claim was removed for the same reason.*
 
 *Scope note: The live benchmarks are from isolated runs of a small coding task. Full step-by-step evidence is in [02 Live E2E](docs/research/02-live-e2e-verification.md), [03 Skill Dry-Run](docs/research/03-skill-dry-run.md), and [04 4-Mode Benchmark](docs/research/04-autonomy-modes-benchmark.md).*
 
@@ -229,7 +365,7 @@ Pick where to start based on what you need:
 | **Understand the current architecture & APIs** | [docs/architecture.md](docs/architecture.md) |
 | **See every design decision & why we made it** | [Decision Records Index (ADR 0001–0007)](docs/adr/README.md) |
 | **Read the full engineering case study** | [docs/portfolio-case-study.md](docs/portfolio-case-study.md) |
-| **Check raw benchmarks & verification logs** | [01 Technical Evidence](docs/research/01-technical-evidence.md) · [02 Live E2E](docs/research/02-live-e2e-verification.md) · [03 Skill Dry-Run](docs/research/03-skill-dry-run.md) · [04 4-Mode Benchmark](docs/research/04-autonomy-modes-benchmark.md) |
+| **Check raw benchmarks & verification logs** | [01 Technical Evidence](docs/research/01-technical-evidence.md) · [02 Live E2E](docs/research/02-live-e2e-verification.md) · [03 Skill Dry-Run](docs/research/03-skill-dry-run.md) · [04 4-Mode Benchmark](docs/research/04-autonomy-modes-benchmark.md) · [05 Progressive Disclosure (Korean)](docs/research/05-progressive-disclosure.md) |
 | **Browse early design drafts (archived)** | [docs/archive/](docs/archive/design-blueprint.md) |
 
 ---

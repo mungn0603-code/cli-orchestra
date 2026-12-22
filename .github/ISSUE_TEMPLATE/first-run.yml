@@ -1,0 +1,28 @@
+name: "First run / 첫 실행 기록"
+description: "One line is enough. 어디서 막혔는지 한 줄만 남겨 주세요."
+title: "[First run] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Leave out company code, file contents, and account details.
+        공개 글입니다. 회사 코드, 파일 내용, 계정 정보는 빼 주세요.
+  - type: input
+    id: stuck
+    attributes:
+      label: "Stuck at / 막힌 지점"
+      description: "The step and what you saw. Write \"nowhere\" if the plan appeared. 계획표까지 나왔다면 \"없음\"."
+      placeholder: "/skills 목록에 안 보임"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: "Environment / 사용 환경"
+      description: "OS, AI tool, version. 운영체제, AI 도구, 버전."
+      placeholder: "Windows 11, Claude Code 2.1.355"
+  - type: input
+    id: task
+    attributes:
+      label: "Task given / 맡긴 일"
+      placeholder: "테스트 1개 추가"

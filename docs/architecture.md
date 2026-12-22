@@ -11,7 +11,7 @@
 
 `cli-orchestra`는 쓰임새에 따라 가볍게도, 단단하게도 쓸 수 있도록 **2계층 구조**로 설계되어 있습니다.
 
-1. **에이전트 스킬 층 (`skills/cli-orchestra/`):** 설치나 의존성 없이 마크다운 7개 파일만으로 동작합니다. 호스트 AI가 지휘자(Conductor) 역할을 맡아 시작 시 설치된 CLI를 자동 탐지·역할 추천(0단계)하고, `.ai_workspace/` 작업판을 관리하며 4개 역할을 나눠 수행합니다.
+1. **에이전트 스킬 층 (`skills/cli-orchestra/`):** 설치나 의존성 없이 마크다운 8개 파일만으로 동작합니다. 호스트 AI가 지휘자(Conductor) 역할을 맡아 시작 시 설치된 CLI를 자동 탐지·역할 추천(0단계)하고, `.ai_workspace/` 작업판을 관리하며 4개 역할을 나눠 수행합니다.
 2. **선택형 Python 엔진 층 (`backend/` + `mcp_server/`):** 같은 5단계 흐름과 안전장치를 코드(LangGraph + FastAPI + SQLite)로 강제합니다. 서버를 껐다 켜도 멈춘 지점에서 이어서 실행할 수 있고, 구독이 없는 환경에서도 `FakeRunner`로 전체 흐름을 시연할 수 있습니다.
 
 두 층은 프로젝트 안의 기억 파일 이름(`.ai_workspace/status.md`, `context_summary.md`, `acceptance_criteria.md`, `adr/`)과 실수 노트 형식(`memory_vault/troubleshooting/`)을 공유해 서로 이어서 쓸 수 있습니다.
@@ -29,11 +29,13 @@ cli-orchestra/
 │   ├── marketplace.json                      # /plugin marketplace add 등록용 카탈로그
 │   ├── plugin.json                           # 플러그인 메타데이터 (skills/ 자동 연결)
 │   └── icon.png                              # 플러그인 디렉토리용 정사각형 PNG 아이콘
-├── skills/cli-orchestra/                     # [스킬 층] 의존성 0개 에이전트 스킬 패키지 (7개 파일)
-│   ├── SKILL.md                              # 지휘자 핵심 지침 (245줄, agentskills.io 호환 · 0단계 자동 탐지·초기화 포함)
+├── skills/cli-orchestra/                     # [스킬 층] 의존성 0개 에이전트 스킬 패키지 (9개 파일)
+│   ├── SKILL.md                              # 지휘자 핵심 지침 (178줄, agentskills.io 호환 · 0단계 자동 탐지·초기화 포함)
 │   ├── LICENSE                               # MIT
 │   └── references/
-│       ├── cli-adapters.md                   # 0단계 탐지 · 7종 CLI 어댑터 규약 · 오류 분류 · 전환 체크리스트
+│       ├── quick-run.md                      # 보통 실행에 필요한 것만 담은 한 장 카드 (시작할 때 이것만 읽음)
+│       ├── cli-adapters.md                   # 0단계 탐지 · 어댑터 규약 · claude/agy 옵션 · 오류 분류 · 전환 체크리스트
+│       ├── cli-adapters-other.md             # 그 밖의 CLI 5종 옵션 (배정했을 때만 읽음)
 │       ├── role-benchmarks.md                # 역할별 벤치마크 기준 · 범용 4슬롯 모델 추천 알고리즘
 │       ├── hub-and-memory.md                 # .ai_workspace/ 초기화 · AGENTS.md 척추 · progress.md 원장 · 상태/문서 분리 · 분량 상한
 │       ├── output-schemas.md                 # 기획/검토 JSON 형식 · 사용자 관문/보고 템플릿 · ADR/실수 노트 템플릿
@@ -126,7 +128,7 @@ flowchart TD
 | `turbo` | 0곳 *(합격 기준이 비어 있으면 예외적으로 멈춤)* | `claude` 자동 허용 + Git 쓰기 차단 | 격리된 빠른 실험 (`claude` 외 CLI는 자동 강등 + 경고) |
 
 **핵심 안전장치 ([ADR-0005](adr/0005-autonomy-modes-and-safety-guards.md)):**
-- **Git 쓰기 차단:** 모든 프롬프트에 커밋·푸시 금지를 명시하고, `turbo`에서는 `Bash/PowerShell(git commit/push/merge/-C:*)`를 `--disallowedTools`로 차단하며, 구현 직후 `HEAD` 해시 변경 여부를 사후 검사합니다.
+- **Git 쓰기 차단:** 모든 프롬프트에 커밋·푸시 금지를 명시하고, 백엔드는 `turbo`에서, 스킬은 모든 `claude` 구현 호출에서 `Bash/PowerShell(git commit/push/merge/-C:*)`를 `--disallowedTools`로 차단하며, 구현 직후 `HEAD` 해시 변경 여부를 사후 검사합니다.
 - **구현 전 Git 스냅샷 & 선택적 되돌리기:** `plan_gate` 통과 직후(자동 통과 포함) 현재 `HEAD`, 변경분 스태시, 미추적 파일 목록을 체크포인트에 먼저 저장합니다. 중단 시 기본은 유지(`rollback=false`)하며, 복원 직전에는 현재 상태를 백업 스태시로 한 번 더 남기고 새로 생긴 파일은 자동 삭제하지 않습니다.
 
 ---

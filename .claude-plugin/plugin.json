@@ -1,7 +1,7 @@
 {
   "name": "cli-orchestra",
-  "version": "0.1.0",
-  "description": "Zero-extra-API multi-CLI orchestration skill (research, plan, build, cross-model review, compounding pitfall notes, 4-tier autonomy) for your existing AI CLI subscriptions.",
+  "version": "0.2.1",
+  "description": "Runs multi-step coding work as research, plan, build, and review across the AI CLIs you already subscribe to, or inside one agent. Use it to get an approved plan before code or to hand work over when a CLI hits its limit. Edits nothing before you approve (default mode). Never commits or pushes unless told to; not for one-line edits.",
   "author": {
     "name": "mungn0603-code"
   },

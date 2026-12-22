@@ -8,11 +8,11 @@
 
 `cli-orchestra`는 복잡한 개발 작업을 **조사 · 기획 · 구현 · 검토** 4개 역할로 나누고, 프로젝트 안의 작은 마크다운 작업판(`.ai_workspace/`)을 중심으로 짧게 압축된 전달서만 주고받게 합니다. AI가 마음대로 코드를 고치거나 긴 대화를 통째로 끌어오지 않고, **기획 승인 · 추가 권한 확인 · 사용량 한도 전환**처럼 정말 중요한 순간에만 멈춰서 사람에게 묻습니다.
 
-설치 없이 Claude Code, Antigravity, Codex, Gemini CLI, Copilot CLI, OpenCode, Cursor 등에 바로 꽂아 쓰는 **가벼운 스킬(마크다운 6개 파일 + `LICENSE`)**로 30초 만에 시작할 수 있고, 중단 복구나 자동화 서버가 필요할 때만 선택형 **Python 엔진**을 얹어 쓰면 됩니다.
+Claude Code 같은 AI 도구에 넣어 쓰는 **가벼운 스킬(마크다운 8개 파일 + `LICENSE`)**입니다. 명령 한 줄로 설치하며, 중단 복구나 자동화 서버가 필요할 때만 선택형 **Python 엔진**을 얹어 쓰면 됩니다.
 
-| 추가 API 비용 0원 | 토큰 38.4% 절감 | 사람 개입 50% 감소 | 자동 테스트 80개 통과 |
-| :---: | :---: | :---: | :---: |
-| 기존 월정액 CLI 그대로 활용 | 실제 `claude` + `agy` 완주 실측 | 6회 → 3회 | 코드 점검 0건, MIT |
+| 추가 API 비용 0원 | 사람 개입 50% 감소 | 자동 테스트 92개 통과 |
+| :---: | :---: | :---: |
+| 기존 월정액 CLI 그대로 활용 | 6회 → 3회 | 코드 점검 0건, MIT |
 
 <p align="center">
   <img src="docs/assets/plan-gate-demo.png" alt="파일 수정 전에 왜 이 방식인지, 대안 장단점 표, 합격 기준을 한눈에 보여 주는 cli-orchestra 기획 승인 관문 화면" width="900" />
@@ -109,45 +109,178 @@ AI끼리 1:1로 얽혀 대화하는 대신, 프로젝트 안의 작은 작업판
 **② 작업 마무리 — 정량 성과 보고:**
 ```text
 [작업 결과: 완료 · 검토 합격]
-- 소요 시간(CLI 합계): 84,161 ms  | 토큰: 32,225
+- 소요 시간(CLI 합계): 84,161 ms  | 토큰(캐시 제외): 32,225
 - 사람 개입: 3회                  | 과거 실수 노트 적중: 1건
 - 전달서 압축: 원문 4,482자 → 2,942자 (34.4% 절감)
 ```
 
 ---
 
-## 30초 빠른 시작
+## 한도에 걸리면 이렇게 이어집니다
 
-### 방법 A: 에이전트 스킬로 바로 쓰기 (추천 · 설치·의존성 0개)
+월정액 CLI가 사용 한도에 걸리면 상태를 `.ai_workspace/`에 저장하고 멈춥니다. 다른 AI로 바꿀지 먼저 묻고, 새 채팅에서도 그 폴더만 읽고 이어갑니다.
 
-실행 스크립트나 데이터베이스 없이 마크다운 6개 파일 + `LICENSE`(`SKILL.md` 242줄, `agentskills.io` 표준 호환)만으로 바로 동작합니다.
+<p align="center">
+  <img src="docs/assets/handoff-demo.ko.png" alt="agy가 사용 한도에 걸려 멈춘 뒤, 작업 폴더에 남은 파일을 읽고 새 Claude Code 채팅이 계획표까지 이어가는 시뮬레이션 화면" width="900" />
+</p>
 
-1. **스킬 설치** (가장 편한 방법 1가지를 고르세요):
-   - **한 줄 설치 (`skills.sh` — Claude Code · Codex · Cursor · Antigravity 공통):**
-     ```bash
-     npx skills add mungn0603-code/cli-orchestra
-     ```
-   - **Claude Code 플러그인 마켓플레이스:**
-     ```text
-     /plugin marketplace add mungn0603-code/cli-orchestra
-     /plugin install cli-orchestra@cli-orchestra
-     ```
-   - **직접 복사** (또는 [GitHub 배포판](https://github.com/mungn0603-code/cli-orchestra/releases)의 `cli-orchestra-skill.zip` 압축 해제):
-     ```powershell
-     Copy-Item -Recurse skills\cli-orchestra "$env:USERPROFILE\.claude\skills\cli-orchestra"
-     ```
-     *(macOS / Linux)*
-     ```bash
-     cp -r skills/cli-orchestra ~/.claude/skills/cli-orchestra
-     ```
-2. **새 채팅을 열고 바로 시켜 보세요:**
-   ```text
-   cli-orchestra 스킬로 진행해 줘. 자율 모드는 default.
-   요청: 로그인 화면에 횟수 제한 기능과 테스트를 추가해 줘.
-   설계도와 합격 기준을 먼저 보여 주고, 내가 승인하기 전에는 파일을 수정하지 마.
-   ```
+- **한도에 걸렸을 때 답하는 말:** `switch: claude`(다른 AI로 계속) · `wait`(풀릴 때까지 대기) · `cancel`(취소)
+- **나중에 돌아왔을 때:** 같은 폴더에서 "cli-orchestra로 계속해 줘"라고 하면 됩니다.
+- **업데이트:** `npx skills update cli-orchestra`. 스킬이 바뀌면 다음 실행 때 예전 규칙을 버리고 새 문서를 다시 읽습니다.
+- **넘어가지 않는 것:** 이전 AI와 나눈 대화. 저장된 파일만 넘어갑니다.
 
-> 터미널이나 개발 도구가 낯설다면 쉬운 설명과 복붙 프롬프트를 모아 둔 [비개발자 사용 가이드](docs/guides/non-developer-guide.md)부터 읽어 보세요.
+---
+
+## 빠른 시작
+
+### 방법 A: 에이전트 스킬 (추천)
+
+마크다운 파일 8개와 `LICENSE`가 전부이며 실행 스크립트와 데이터베이스는 없습니다.
+
+#### 먼저 확인: 왜 권한이 필요한가요?
+
+1. **하는 일:** AI가 조사 → 계획 → 승인 → 구현 → 검토 순서를 지키게 하는 지시문입니다.
+2. **필요한 이유:** 터미널은 설치된 AI CLI와 테스트를 실행할 때, 파일은 승인한 코드와 `.ai_workspace/`를 쓸 때 필요합니다. 네트워크는 각 AI CLI가 자기 회사 서버와 통신할 때 씁니다.
+3. **하지 않는 것:** 제작자에게 보내는 데이터는 없습니다. 지시 없이 커밋·푸시하거나 권한을 넓히지 않습니다. 단, 역할을 맡긴 AI의 회사에는 작업 내용과 코드 일부가 전달됩니다.
+4. **설치 후 확인:** 설치한 폴더에서 `grep -rnE "https?://|curl|wget" .claude/skills/cli-orchestra`를 실행하면 저장소 주소 1줄만 나옵니다. `git status`로 바뀐 파일도 볼 수 있습니다.
+
+지시문이므로 AI가 어길 가능성은 남습니다. 코드로 막는 장치는 `claude` 구현 호출의 Git 쓰기 차단이며, 중요한 저장소는 먼저 백업하세요. 설치 도구 `skills`는 자체 설치 통계를 보내며 `--no-telemetry`로 끌 수 있습니다.
+
+#### 1. 설치하고 확인하기
+
+프로젝트 폴더의 터미널에서 실행합니다. Node.js 22.20 이상이 필요합니다(`node -v`로 확인).
+
+```bash
+npx skills add mungn0603-code/cli-orchestra
+```
+
+| 확인할 것 | 실행 (Claude Code 기준) | 정상일 때 |
+| :--- | :--- | :--- |
+| ① 설치됨 | 터미널: `npx skills list` (전역 설치는 `-g` 추가) | `cli-orchestra`가 보임 |
+| ② 불러와짐 | 새 채팅: `/skills` | 목록에 `cli-orchestra`가 있음 |
+| ③ 승인됨 | 채팅: `/permissions` | 미리 넣을 규칙은 없음. 실행 중 "다시 묻지 않기"로 허용한 것만 보임 |
+| ④ 지금 동작함 | 아래 **첫 실행 문장** | 합격 기준이 적힌 계획표가 나옴 |
+
+다른 AI 도구에서는 ①과 ④만 확인하면 됩니다.
+
+#### 2. 첫 실행: 계획표가 나오면 성공
+
+새 채팅에 그대로 붙여 넣으세요. AI가 1개만 있어도 됩니다.
+
+```text
+cli-orchestra 스킬로 진행해 줘. AI 1개(single-agent), 자율 모드는 default.
+요청: 이 프로젝트에서 테스트가 없는 함수 1개를 골라 테스트를 추가해 줘.
+계획표와 합격 기준까지만 보여 주고 멈춰. 내가 승인하기 전에는 프로젝트 파일을 수정하지 마.
+```
+
+계획표가 나왔다면 설치는 끝났습니다. 이어서 만들려면 `approve`, 그만두려면 `cancel`이라고 답하세요.
+
+> **어디서 막혔는지 한 줄만 남겨 주세요.** [첫 실행 기록 남기기](https://github.com/mungn0603-code/cli-orchestra/issues/new?template=first-run.yml) (GitHub 로그인 필요)
+>
+> `사용 환경:` Windows 11, Claude Code 2.1.355 · `맡긴 일:` 테스트 1개 추가 · `막힌 지점:` 없음
+>
+> 마켓 다운로드 기준 설치 1~2건 · 첫 실행 기록 아직 없음, 첫 기록을 그대로 올릴게요. (2026-12-22)
+
+#### 3. 막혔을 때
+
+| 증상 | 해결 |
+| :--- | :--- |
+| `npx`를 찾을 수 없거나 Node 버전 오류가 남 | [Node.js](https://nodejs.org) 22.20 이상을 설치하고 터미널을 새로 엽니다 |
+| ①에서 `No project skills found`가 나옴 | 설치한 프로젝트 폴더로 이동해 다시 실행합니다. 전역으로 설치했다면 `npx skills list -g` |
+| ②에서 목록에 없음 | 설치한 폴더에서 AI 도구를 완전히 껐다 켜고 새 채팅을 엽니다 |
+| ④에서 계획표 없이 바로 답함 | 요청 첫 줄에 `cli-orchestra 스킬로 진행해 줘`를 넣어 새 채팅에서 다시 보냅니다 |
+| 로그인 오류가 남 | 해당 AI CLI를 터미널에서 직접 열어 로그인한 뒤 다시 요청합니다 |
+| 사용량 한도에 걸림 | `switch: <다른 AI>`, `wait`, `cancel` 중 하나로 답합니다. [자세히](#한도에-걸리면-이렇게-이어집니다) |
+
+그래도 안 되면 [막힌 지점을 한 줄로 남겨 주세요](https://github.com/mungn0603-code/cli-orchestra/issues/new?template=first-run.yml).
+
+#### 4. 지원 범위와 삭제 방법
+
+**지원 CLI와 확인한 버전**
+
+| CLI | 확인한 버전 | 어디까지 확인했나 |
+| :--- | :--- | :--- |
+| `claude` | 2.1.337 · 2.1.355 | 5단계 완주(Python 엔진) · 스킬 0.2.1로 계획표 출력 |
+| `agy` | 1.5.25 · 1.5.28 | 5단계 완주(Python 엔진). 스킬 0.2 이후로는 미확인 |
+| `copilot` | 기록 없음 | `--help`로 옵션만 확인 |
+| `codex` · `opencode` · `cursor-agent` | 없음 | 공식 문서만 참고. 첫 호출 전에 `--help`를 확인 |
+| `gemini` | 0.73.0 | 개인 구독 계정에서는 실행 거부됨. `agy`를 쓰세요 |
+
+**기대 출력 예시** (위 첫 실행 문장의 실제 결과를 줄인 것)
+
+```text
+### 계획 승인이 필요합니다
+- 요약: shop.py의 parse_price에 테스트를 추가합니다.
+| 방법 | 장점 | 단점 |
+| A. 정상 입력 + 잘못된 입력 (추천) | 오류 동작까지 확인 | 현재의 ValueError 동작이 고정됨 |
+| B. 정상 입력만 | 가장 짧음 | 잘못된 입력의 동작이 바뀌어도 모름 |
+합격 기준: 1. "12,300원" → 12300 …  2. "무료"는 ValueError …
+승인하면 실행할 명령: python3 -m pytest -q
+하나를 골라 답해 주세요: approve · revise: <수정할 내용> · cancel
+```
+
+**예상 소요 시간**
+
+| 구간 | 실측 | 조건 |
+| :--- | :--- | :--- |
+| 설치 | 약 2초 | Linux, `skills` 1.12.2, 1회. 처음 받는 `npx`는 더 걸림 |
+| 첫 계획표까지 | 25~26초 | 파일 2개짜리 저장소, Claude Code 2.1.355, 2회. 승인 창에 답하는 시간 제외 |
+| 5단계 전체 | 76~109초 | 함수 1개 추가, Python 엔진, 모드별 1회 |
+
+큰 저장소에서는 더 걸립니다.
+
+**지원하지 않는 것**
+
+- 파일을 읽고 쓸 수 없는 웹 채팅
+- 확인 없이 다른 AI로 자동 전환, CLI 사이의 대화 내용 이전
+- 구독이 없는 CLI를 대신 쓰게 해 주는 기능
+- 한 줄 수정이나 단순 질문 (그냥 AI에게 바로 시키는 편이 빠릅니다)
+
+**맥락 저장 위치와 삭제**
+
+진행 기록은 프로젝트 폴더의 `.ai_workspace/`에만 쌓입니다. 지우면 이어하기가 안 되고, 코드는 그대로 남습니다.
+
+```bash
+rm -rf .ai_workspace                 # 진행 기록 삭제 (macOS / Linux)
+npx skills remove cli-orchestra      # 스킬 삭제
+```
+
+```powershell
+Remove-Item -Recurse -Force .ai_workspace   # 진행 기록 삭제 (Windows)
+```
+
+실수 노트를 저장하겠다고 답했다면 그때 정한 폴더(`memory_vault/troubleshooting/`)는 따로 지워야 합니다.
+
+#### 5. skills.sh에 Snyk Warn이 뜨는 이유 (2026-12-22 확인)
+
+1. **경고 내용:** 중간 위험 3건입니다. 외부 웹 내용 읽기(W011), 외부 코드 내려받기(W012), 시스템 설정 변경(W013).
+2. **걸린 이유:** 12월 11일 버전에 벤치마크 웹페이지 확인, 선택형 엔진의 `git clone`·`pip install`, `AGENTS.md` 생성과 Git 되돌리기 지시가 있었습니다. 12월 18일에 모두 뺐지만 skills.sh는 아직 12월 11일 검사 결과를 보여 줍니다. 재검사 결과는 아직 없습니다.
+3. **다른 검사 결과:** Socket Pass · Gen Agent Trust Hub Pass · Agensi 통과. 이것도 12월 11일 무렵 버전의 결과입니다. Gen은 통과시키면서 로컬 CLI 실행과 프로젝트 파일 읽기를 주의점으로 적었습니다.
+4. **직접 확인:** [Snyk](https://www.skills.sh/mungn0603-code/cli-orchestra/cli-orchestra/security/snyk) · [Socket](https://www.skills.sh/mungn0603-code/cli-orchestra/cli-orchestra/security/socket) · [Gen](https://www.skills.sh/mungn0603-code/cli-orchestra/cli-orchestra/security/agent-trust-hub) 원문을 보거나, `grep -rnE "git clone|pip install|AGENTS.md" .claude/skills/cli-orchestra`를 실행하세요. `AGENTS.md`를 만들지 말라는 문장 2줄만 나오면 정상입니다.
+
+<details>
+<summary>다른 설치 방법 (Claude Code 플러그인 · 직접 복사)</summary>
+
+**Claude Code 플러그인 마켓플레이스**
+
+```text
+/plugin marketplace add mungn0603-code/cli-orchestra
+/plugin install cli-orchestra@cli-orchestra
+```
+
+**직접 복사** (저장소를 내려받은 폴더에서)
+
+```bash
+cp -r skills/cli-orchestra ~/.claude/skills/cli-orchestra
+```
+
+```powershell
+Copy-Item -Recurse skills\cli-orchestra "$env:USERPROFILE\.claude\skills\cli-orchestra"
+```
+
+</details>
+
+> 터미널이 낯설다면 [비개발자 사용 가이드](docs/guides/non-developer-guide.md)부터 읽어 보세요.
 
 ---
 
@@ -179,7 +312,7 @@ python -m backend.app
 | `request_review` | **4회** (조사 · 기획 · 구현 · 마무리 직전) | 처음 써 보거나 중요한 작업을 꼼꼼히 볼 때 |
 | `default` *(기본 추천)* | **1회** (기획 승인 관문만) | 평소 기능 개발 · 수정 작업 |
 | `auto` | **0회** (합격 기준 · 결정 기록은 그대로 작성) | 손에 익은 반복 작업 |
-| `turbo` | `auto` + `claude` 구현 권한 자동 허용 *(최선 노력, `claude` 전용)* | 격리된 실험용 (중요한 저장소에는 비추천) |
+| `turbo` | `auto` + 더 넓은 `claude` 구현 권한(`--permission-mode auto`) *(최선 노력, `claude` 전용)* | 격리된 실험용 (중요한 저장소에는 비추천) |
 
 **어떤 모드에서도 절대 풀리지 않는 안전장치:**
 - **자동 커밋·푸시 금지:** 사용자가 채팅에서 직접 지시하기 전에는 `git commit`, `git push`, `git merge`, PR 생성을 하지 않습니다 (`turbo`에서도 Git 쓰기 명령 차단 + 작업 후 커밋 여부 사후 확인 적용).
@@ -201,7 +334,6 @@ python -m backend.app
 | 지표 | 개선 전 (1차 실행) | 개선 후 (3차 실행) | 달라진 점 |
 | :--- | :---: | :---: | :---: |
 | 최종 결과 | 검토 불합격 (`accepted_with_issues`) | **정상 완주 · 검토 합격** (`pytest` 2/2 통과) | 5단계 완전 통과 |
-| 전체 토큰 사용량 | 52,317 | **32,225** | **-38.4% 절감** |
 | 사람 개입 횟수 | 6회 | **3회** | **-50% 감소** |
 | 단계 간 전달서 크기 | — | 4,482자 → **2,942자** | **34.4% 압축** |
 | 과거 실수 노트 재활용 | — | **1건 적중** | 같은 실수 사전 방지 |
@@ -209,7 +341,7 @@ python -m backend.app
 2. **4단계 자율 모드 전수 라이브 벤치마크 (`claude` 2.1.337 + `agy` 1.5.28, 동일 과제):**
    - 4개 모드 모두 같은 과제를 새 Git 저장소에서 끝까지 돌렸습니다. **4종 전부 5단계 완주 · 1회 검토 합격 · `pytest` 2/2 통과 · 자동 커밋 0건**을 확인했고, 사람 개입은 `6회 → 3회 → 2회 → 0회`로 설계 그대로 계단식 감소했습니다.
 
-| 모드 | 사람 개입 (관문 + 권한) | 전체 시간 (CLI 합계) | 토큰 | 전달서 압축 | 결과 · Git 안전 |
+| 모드 | 사람 개입 (관문 + 권한) | 전체 시간 (CLI 합계) | 토큰 (캐시 제외) | 전달서 압축 | 결과 · Git 안전 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | `request_review` | **6회** (4 + 2) | 90.4초 (71.8초) | 27,737 | 39.4% | 합격 · 커밋 0건 |
 | `default` *(기본 추천)* | **3회** (1 + 2) | 101.8초 (83.3초) | **22,615** | **41.6%** | 합격 · 커밋 0건 |
@@ -219,7 +351,11 @@ python -m backend.app
 3. **스킬 시나리오 드라이런 2종 + 자동 검증:**
    - **시나리오 ① (3-CLI 역할 분담):** `agy` · `claude` · `codex` 3종을 역할별로 배정하고, 미검증 도구 플래그는 추측하지 않는지 검증 (11.6초, 전 항목 준수).
    - **시나리오 ② (한도 초과 전환):** HTTP 429 오류 시 상태 저장 → 사용자 확인 → 이전 모델명·세션 ID 초기화 후 전환 규칙 준수 검증 (7.8초, 전 항목 준수).
-   - **자동화 테스트:** 비라이브 자동 테스트 **80개 통과**, 코드 점검(`ruff`) **0건**, 최종 `27.2KB` 무의존성 ZIP (`SKILL.md` 242줄, 마크다운 6개 + `LICENSE`, 보안·위생 위반 **0건**).
+   - **자동화 테스트:** 비라이브 자동 테스트 **92개 통과**, 코드 점검(`ruff`) **0건**.
+
+4. **스킬 0.2.0과 이전 스킬 비교 (`claude`만 사용):** 스킬을 고칠 때 쓰지 않은 작은 파이썬 과제 2개에서, 캐시를 포함한 입력 토큰이 평균 약 **35%** 줄었습니다(1회당 67만 3천 → 43만 7천, 이전 6회 · 이후 12회). 실행별 값은 일부 겹칩니다(이전 56만 4천~90만 5천, 이후 33만~69만 2천). 숨겨 둔 정답 시험은 비슷했지만 같다고 증명된 것은 아닙니다. 만점은 이전 6회 중 5회, 이후 12회 중 9회였고, 틀린 것은 모두 요구가 모호한 같은 입력 검사 1개였습니다. `agy`는 이 측정에 없습니다.
+
+*토큰 참고: 2번 표의 토큰은 캐시로 읽은 입력을 뺀 값이라 실제 사용량보다 작습니다. 예전의 "토큰 38.4% 절감" 문구도 같은 이유로 지웠습니다.*
 
 *측정 범위: 라이브 수치는 작은 샘플 과제 1종을 격리 저장소에서 반복 실측한 결과입니다. 자세한 근거와 수정 과정은 [02 라이브 완주 보고서](docs/research/02-live-e2e-verification.md), [03 스킬 드라이런 보고서](docs/research/03-skill-dry-run.md), [04 4단계 모드 벤치마크](docs/research/04-autonomy-modes-benchmark.md)에서 확인하세요.*
 
@@ -236,7 +372,7 @@ python -m backend.app
 | **현재 시스템 전체 구조와 API 설명** | [docs/architecture.md](docs/architecture.md) |
 | **만들면서 내린 모든 설계 결정과 이유** | [설계 결정 기록 목차 (ADR 0001~0007)](docs/adr/README.md) |
 | **설계 고민과 성과 요약 (소개·사례집)** | [docs/portfolio-case-study.md](docs/portfolio-case-study.md) |
-| **실측 검증·테스트 원본 보고서** | [01 초기 CLI 실측](docs/research/01-technical-evidence.md) · [02 라이브 완주](docs/research/02-live-e2e-verification.md) · [03 스킬 드라이런](docs/research/03-skill-dry-run.md) · [04 4단계 모드 벤치마크](docs/research/04-autonomy-modes-benchmark.md) |
+| **실측 검증·테스트 원본 보고서** | [01 초기 CLI 실측](docs/research/01-technical-evidence.md) · [02 라이브 완주](docs/research/02-live-e2e-verification.md) · [03 스킬 드라이런](docs/research/03-skill-dry-run.md) · [04 4단계 모드 벤치마크](docs/research/04-autonomy-modes-benchmark.md) · [05 점진 공개 점검](docs/research/05-progressive-disclosure.md) |
 | **초기 설계 초안 (참고용 보관)** | [docs/archive/](docs/archive/design-blueprint.md) |
 
 ---
