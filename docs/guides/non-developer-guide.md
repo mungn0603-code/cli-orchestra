@@ -24,7 +24,7 @@ CLI Orchestra는 AI에게 "조사 → 설계 → 구현 → 검토"를 역할별
 
 ## 3. 설치와 첫 성공
 
-1. 프로젝트 폴더에서 터미널을 열고 아래 한 줄을 붙여 넣습니다. (Node.js 필요)
+1. 프로젝트 폴더에서 터미널을 열고 아래 한 줄을 붙여 넣습니다. (Node.js 22.20 이상 필요)
    ```bash
    npx skills add mungn0603-code/cli-orchestra
    ```
