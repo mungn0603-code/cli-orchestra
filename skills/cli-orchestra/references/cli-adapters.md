@@ -65,16 +65,17 @@ Argument list built by `ClaudeCliRunner.build_args`:
 | `-p`                                  | Non-interactive (print) mode                                            |
 | `--permission-prompts none`           | No interactive permission prompts; denials are reported in the result   |
 | `--output-format stream-json --verbose` | JSON lines. `claude -p` rejects `stream-json` without `--verbose`      |
-| `--permission-mode <mode>`            | `plan` (read-only), `manual` (default build), `acceptEdits`, `auto`     |
+| `--permission-mode <mode>`            | `plan` (read-only), `acceptEdits` (build after plan approval), `auto` (`turbo` build), `manual` (backend default; `-p` denies its edits)     |
 | `--safe-mode`                         | Drops global plugins, hooks, skills, and third-party MCP servers; keeps auth, model choice, and built-in tools |
-| `--tools Read,Glob,Grep`              | Tool allowlist. The reference backend applies it only to `plan`-mode stages (research, plan, review) |
+| `--tools <list>`                      | Drops unused tool schemas. Read-only stages: `Read,Glob,Grep`. Build: `Read,Edit,Write,Glob,Grep,Bash` (`PowerShell` instead of `Bash` on Windows if that is the shell tool) |
 | `--allowedTools <tools>`              | Comma-joined allow list. `ClaudeCliRunner.build_args` forwards approved `tool_name` values on permission retries so `Bash` does not re-loop |
-| `--disallowedTools <rules>`           | Comma-joined deny rules. Turbo builds use the git-write block list below |
+| `--disallowedTools <rules>`           | Comma-joined deny rules. Use the git-write block list below on every build |
 | `--resume <session_id>`               | Continue an earlier session                                             |
 | `--model <name>`                      | Model override                                                          |
 | `--json-schema <schema>`              | Constrain the final answer; the reference backend's `review` stage passes it |
 
-Turbo git-write block list (`TURBO_DISALLOWED_TOOLS` in `nodes.py`):
+Git-write block list for every build (the backend applies it only in `turbo`, as
+`TURBO_DISALLOWED_TOOLS` in `nodes.py`):
 
 ```text
 Bash(git commit:*)  Bash(git push:*)  Bash(git merge:*)  Bash(git -C:*)
@@ -83,6 +84,21 @@ PowerShell(git commit:*)  PowerShell(git push:*)  PowerShell(git merge:*)  Power
 
 `git -C <dir>` is blocked because it would slip past the prefix rules. This list is
 best-effort. It blocks those specific commands, not every way to change history.
+
+**Slim builder call.** Pre-approve only the shell commands in the approved plan and forbid shell edits
+in the handoff:
+
+```sh
+claude -p --permission-prompts none --permission-mode acceptEdits --safe-mode \
+  --tools Read,Edit,Write,Glob,Grep,Bash --allowedTools "Bash(<exact test command>)" \
+  --disallowedTools "Bash(git commit:*)" "Bash(git push:*)" "Bash(git merge:*)" "Bash(git -C:*)" \
+  --output-format json < handoff.md
+```
+
+Use `acceptEdits` only after plan approval (explicit, or implicit in `auto`/`turbo`). Measured on one small task (add a function and its test,
+`sonnet`, 4 runs each, all passing): median input per build call 98K tokens with `--safe-mode` alone,
+40K with the tool list, 35K with the tool list and the "edit only with Edit/Write" rule. Denials
+fell from 2 of 4 runs to 0 of 4.
 
 **Prompt delivery.** The runner sends the prompt on **stdin**, not as an argument. On Windows
 `claude.cmd` runs through `cmd.exe`, where argument prompts break on `& | " %` and hit the
@@ -97,8 +113,9 @@ backend (v0.1.0) re-runs the build and does **both** of these:
 Approval is per tool, not per command: approving `Bash` allows `Bash` as a whole tool, not just
 the one command that was denied. `acceptEdits` alone did not stop the repeated `Bash` denials
 in live runs; adding `--allowedTools` is what ended the loop. This no-loop behavior is
-verified for `claude` only, not for `agy` as a builder. Check `claude --help` on your version
-before relying on either flag when orchestrating by hand.
+verified for `claude` only, not for `agy` as a builder. Check `claude --help` only
+if a call rejects one of these flags. That is backend behavior: by hand, add only
+the approved command, for example `--allowedTools "Bash(<approved command>)"`, never bare `Bash`.
 
 `TURBO_DISALLOWED_TOOLS` is applied only in `turbo` mode in the reference backend. In `default`
 mode, after you approve `Bash`, nothing in the backend blocks `git commit` or `git push`, so
@@ -145,106 +162,7 @@ The reference backend (v0.1.0) applies these guards: `AgyCliRunner` parses `deni
 commands in the read-only review prompt. When you orchestrate by hand, apply the same guards
 yourself.
 
-## 4. Additional Supported CLI Adapters
-
-> Run `<cli> --help` once on the user's machine before the first call in a session to confirm
-> flags for the installed version.
-
-### 4-A. GitHub Copilot CLI (`copilot`) — Local `--help`-verified
-
-| Capability | Verified flags |
-|------------|----------------|
-| Non-interactive | `copilot -p "<prompt>" --no-ask-user` |
-| Output capture | `--output-format json` (JSONL, one JSON object per line) or `-s` / `--silent` (plain text without stats) |
-| Read-only (`research`, `plan`, `review`) | `--mode plan --no-ask-user --disable-builtin-mcps` (optionally narrow with `--available-tools=...` or `--deny-tool=...`) |
-| Scoped-write (`build`) | Requires explicit tool permission in non-interactive mode: `--allow-tool=...` (preferred) or `--allow-all-tools` paired with `--deny-tool` for git write commands |
-| Resume / session | `-r <id>` / `--resume=<id>` or `--session-id <id>` |
-| Model / reasoning / context | `--model <name>`, `--effort <none|low|medium|high|xhigh|max>`, `--context <default|long_context>` |
-
-Example read-only invocation:
-```sh
-copilot -p "<handoff>" --mode plan --no-ask-user --disable-builtin-mcps --output-format json
-```
-
-### 4-B. OpenAI Codex CLI (`codex`) — Docs-referenced
-
-| Capability | Documented flags (confirm with `codex exec --help`) |
-|------------|-----------------------------------------------------|
-| Non-interactive | `codex exec "<prompt>"` (progress on stderr, final answer on stdout) |
-| Read-only (`research`, `plan`, `review`) | `--sandbox read-only` (or `-s read-only`) and `-a never` / `--ask-for-approval never` |
-| Scoped-write (`build`) | `--sandbox workspace-write` (or `-s workspace-write`) |
-| Output capture | `--json` (JSONL stream with `thread_id`), `-o <path>` (write final message to file), `--output-schema <schema.json>` |
-| Model / resume | `--model <name>` (confirm flag via `--help`); top-level session continuation uses `codex resume --last` (non-interactive `codex exec` normally runs fresh from a handoff) |
-
-Example read-only invocation:
-```sh
-codex exec --sandbox read-only -a never --json "<handoff>"
-```
-
-### 4-C. Google Gemini CLI (`gemini`) — Docs-referenced
-
-| Capability | Documented flags (confirm with `gemini --help`) |
-|------------|-------------------------------------------------|
-| Non-interactive | `gemini -p "<prompt>"` or pipe via stdin (`... | gemini --output-format json`) |
-| Read-only (`research`, `plan`, `review`) | `--approval-mode plan` |
-| Scoped-write (`build`) | `--approval-mode auto_edit` (auto-approves file edits) or `--approval-mode default` |
-| Output capture | `--output-format json` (`{"response", "stats", "error"}`) or `--output-format stream-json` (JSONL) |
-| Resume / model | `--resume <uuid|index|latest>` (or `-r`), `--model <name>` |
-
-Example read-only invocation:
-```sh
-gemini -p "<handoff>" --approval-mode plan --output-format json
-```
-
-### 4-D. OpenCode CLI (`opencode`) — Docs-referenced
-
-| Capability | Documented flags (confirm with `opencode run --help`) |
-|------------|-------------------------------------------------------|
-| Non-interactive | `opencode run "<prompt>"` (supports stdin piping) |
-| Read-only (`research`, `plan`, `review`) | `--agent plan` (or configure `"edit": "deny"`, `"bash": "deny"` in `opencode.json`) |
-| Scoped-write (`build`) | Default build agent (confirm non-interactive permission handling via `--help`) |
-| Output capture | `--format json` (JSON event stream) |
-| Resume / model | `--session <id>` / `-c`, `--model <provider/model>` |
-
-Example read-only invocation:
-```sh
-opencode run --agent plan --format json "<handoff>"
-```
-
-### 4-E. Cursor Agent CLI (`cursor-agent` / `agent`) — Docs-referenced
-
-| Capability | Documented flags (confirm with `cursor-agent --help`) |
-|------------|-------------------------------------------------------|
-| Non-interactive | `cursor-agent -p "<prompt>"` (or `agent --print`) |
-| Read-only (`research`, `plan`, `review`) | `--mode=ask` (read-only Q&A/exploration) or `--mode=plan` (read-only planning) |
-| Scoped-write (`build`) | Omit read-only mode (confirm write-permission flags via `--help`) |
-| Output capture | `--output-format json` or `--output-format stream-json` |
-
-Example read-only invocation:
-```sh
-cursor-agent -p --mode=plan --output-format json "<handoff>"
-```
-
-### 4-F. Custom / In-House CLI Template (Bring Your Own CLI)
-
-For any other CLI, run `<cli> --help` and fill in this block before assigning it to a slot. The
-workflow does not change; only this adapter block does.
-
-```text
-Adapter: <name>
-Read-only invocation:   <command that cannot write files or run write-capable shell>
-Scoped-write invocation: <command allowed to edit files in the project directory>
-Prompt delivery:        <stdin | argument | file>
-Output capture:         <JSON lines | single JSON | plain text, and where the final answer is>
-Resume/continue flag:   <flag, or "none">
-Rate-limit signals:     <message text or exit code>
-Auth signals:           <message text or exit code>
-Timeout:                <flag, or wrap with your shell's timeout>
-```
-
-If you cannot confirm a read-only mode, assign the CLI to `builder` only, or do not use it.
-
-## 5. Error Classification & Safe Fallback Checklist
+## 4. Error Classification & Safe Fallback Checklist
 
 Classification used by the reference `classify_error` (case-insensitive substring match on
 the CLI's message and stderr; phrases only, so a model quoting the word "quota" does not
