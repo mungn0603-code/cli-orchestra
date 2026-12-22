@@ -1,10 +1,11 @@
 ---
 name: cli-orchestra
-description: Orchestrate multi-step software engineering tasks across subscription-based local AI CLIs (Claude Code, Antigravity CLI, Codex, Gemini CLI, Copilot CLI, OpenCode, Cursor Agent, or any non-interactive CLI), or as disciplined read/write phases inside a single agent, without extra API billing. Assigns researcher, planner, builder, and reviewer roles, gates code behind an approved plan with verifiable acceptance criteria, and reviews with a different model. Use when the user asks to coordinate two or more AI CLIs, split research/planning/coding/review across models, enforce plan-before-code, or handle subscription rate-limit handoffs. Do not use for trivial one-line edits or simple factual Q&A.
+description: Runs multi-step coding work as research, plan, build, and review across the AI CLIs the user already subscribes to (Claude Code, Antigravity CLI, Codex, Gemini CLI, Copilot CLI, OpenCode, Cursor Agent), or as the same phases inside one agent, with no extra API billing. Use when the user asks to coordinate two or more AI CLIs, split research/planning/coding/review across models, enforce plan-before-code, or hand work over after a subscription rate limit. Approval - shows a plan with pass/fail criteria and edits no project files until the user approves it, unless the user chose the auto or turbo tier; asks before widening permissions or switching CLIs. Never commits, pushes, merges, or opens PRs unless told to. Not for one-line edits, simple Q&A, or chats without file access. This summary is not the procedure - read the full SKILL.md before running any CLI or editing any file.
 license: MIT
 compatibility: Works in any Agent Skills compatible host (Claude Code, Antigravity, Codex, Cursor, etc.) with file read/write tools. Optional Dual/Multi-CLI mode uses local shell invocations of user-installed subscription CLIs.
 metadata:
-  version: "0.2.0"
+  version: "0.2.1"
+  digest: "64dec925d867"
   author: "mungn0603-code"
   repository: "https://github.com/mungn0603-code/cli-orchestra"
 ---
@@ -14,6 +15,18 @@ metadata:
 You are the **Conductor**. Run a gated `research -> plan -> build -> review -> finalize` workflow.
 Roles communicate only through a small Markdown hub (`.ai_workspace/`), never through raw chat
 transcripts. This skill is instructions only: no scripts, server, or dependencies.
+
+## 0. Load Gate
+
+- **No run from the summary.** The description only says when to use this skill. If this whole file is
+  not in your context now (never opened, or lost to compaction), read it before any CLI call or file
+  edit. Read `references/quick-run.md` before the first delegated call or hub write.
+- **Changed skill, old rules out.** Record `Skill: <metadata.digest>` in `status.md`. On resume, if that
+  line is missing or differs from the digest above, re-read this file and `quick-run.md` and follow
+  only the new text. Keep the counts, criteria, and approvals already recorded.
+- **Changed project, old summary out.** Start `context_summary.md` with `Source: <git HEAD or non-git>`.
+  On resume, if HEAD differs, the tree has uncommitted changes, or it says `non-git`, use the summary
+  only as a list of files to re-read, then rewrite it at finalize.
 
 ## 1. Roles and Modes
 
@@ -155,7 +168,7 @@ numbers; use `N/A`.
 ## 7. Quota, Auth, or Timeout Failures
 
 1. Save state and the pending handoff to the hub.
-2. Ask the user before switching that stage to another CLI.
+2. Show the CLI Limit card (`references/output-schemas.md`) and wait before switching that stage.
 3. On approval, **clear the failed CLI's `--model` and session ID**, then re-run from the handoff.
 4. At most **2 switches** per task, then stop and report.
 
