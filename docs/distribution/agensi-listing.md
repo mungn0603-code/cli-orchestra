@@ -8,7 +8,11 @@ Agensi rules that shaped this text ([submit](https://www.agensi.io/docs/submit-f
 
 > 0.2.1
 
-> Shorter instructions. The plan is now the first result you see. A usage-limit card lets you switch, wait, or cancel. Old rules and old summaries are re-read when the skill or project changes. Removed since 0.1.0: benchmark web lookups, the engine download steps, and AGENTS.md creation.
+> 0.2.0, lighter: about 35% fewer input tokens than 0.1.0 on average (two small tasks, Claude Code only, single runs overlap).
+>
+> 0.2.1, easier and safer: at a usage limit you choose switch, wait, or cancel. If your code or the skill changed, old summaries are re-read instead of trusted. The first plan tells you the install works. Tokens did not fall further versus 0.2.0.
+>
+> Removed since 0.1.0: benchmark web lookups, the engine download steps, and AGENTS.md creation.
 
 ## Tagline
 

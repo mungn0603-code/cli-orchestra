@@ -131,6 +131,15 @@ When a subscription CLI runs out of quota, the skill saves its state to `.ai_wor
 
 ---
 
+## What Changed in Each Version
+
+- **0.2.0 — lighter:** about 35% fewer input tokens than 0.1.0 on average (two small tasks, `claude` only, single runs overlap).
+- **0.2.1 — easier and safer:** at a usage limit you choose switch, wait, or cancel. If your code or the skill changed, old summaries are re-read instead of trusted. The first plan tells you the install works. Tokens did not fall further versus 0.2.0.
+
+Test conditions are in items 4 and 5 of the measured results below.
+
+---
+
 ## Quick Start
 
 ### Option A: Agent Skill (Recommended)
@@ -347,6 +356,8 @@ We didn't rely on mocked tests alone. We ran two real-world verifications:
 3. **Skill dry-runs & automated suite:** Tested 2 scenarios against the Markdown skill (`3-CLI` role split with `agy` + `claude` + `codex` in 11.6s, and an HTTP 429 quota-limit switch clearing stale model/session in 7.8s), plus **92 automated tests passing** and `ruff` 0 issues.
 
 4. **Skill 0.2.0 vs the previous skill (`claude` only):** On two small Python tasks that were not used to tune the skill, input tokens including cache fell by about **35%** on average (673K → 437K per run; 6 runs before, 12 after). Single runs overlap (before 564K to 905K, after 330K to 692K). Hidden answer checks were similar, not proven equal: 5 of 6 runs were perfect before, 9 of 12 after, and every miss was the same ambiguous input check. `agy` was not part of this measurement.
+
+5. **Skill 0.2.1 vs 0.2.0:** Three small tasks, 9 runs per version. Input tokens **did not fall** (334K → 353K on average, ranges overlap). All 18 runs passed hidden tests, and none edited project files before approval. [Record (Korean)](docs/research/05-progressive-disclosure.md)
 
 *Token note: token counts in item 2 leave out cached input, so they understate real usage. An earlier "-38.4% tokens" claim was removed for the same reason.*
 
