@@ -131,6 +131,15 @@ When a subscription CLI runs out of quota, the skill saves its state to `.ai_wor
 
 ---
 
+## What Changed in Each Version
+
+- **0.2.0 — lighter:** about 35% fewer input tokens than 0.1.0 on average (two small tasks, `claude` only, single runs overlap).
+- **0.2.1 — easier and safer:** at a usage limit you choose switch, wait, or cancel. If your code or the skill changed, old summaries are re-read instead of trusted. The first plan tells you the install works. Tokens did not fall further versus 0.2.0.
+
+Test conditions are in items 4 and 5 of the measured results below.
+
+---
+
 ## Quick Start
 
 ### Option A: Agent Skill (Recommended)
